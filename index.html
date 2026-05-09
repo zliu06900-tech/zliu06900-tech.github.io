@@ -1,0 +1,3341 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>技能关系管理</title>
+  <style>
+    :root {
+      --ink: #10234b;
+      --muted: #687996;
+      --panel-bg: rgba(255, 255, 255, 0.78);
+      --skill: #4b82f1;
+      --effect: #55be72;
+      --buff: #8064e8;
+      --line: #7184a8;
+      --shadow: 0 18px 48px rgba(58, 91, 139, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 16% 18%, rgba(77, 130, 241, 0.12), transparent 28%),
+        radial-gradient(circle at 52% 44%, rgba(85, 190, 114, 0.12), transparent 31%),
+        radial-gradient(circle at 84% 24%, rgba(128, 100, 232, 0.13), transparent 30%),
+        #f6f9ff;
+      overflow: hidden;
+    }
+
+    .app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      padding: 24px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .version-widget {
+      position: absolute;
+      top: 12px;
+      right: 18px;
+      z-index: 30;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .version-widget details {
+      position: relative;
+    }
+
+    .version-widget summary {
+      display: inline-flex;
+      align-items: center;
+      height: 26px;
+      padding: 0 10px;
+      border: 1px solid rgba(104, 121, 150, 0.18);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.78);
+      cursor: pointer;
+      list-style: none;
+      box-shadow: 0 8px 18px rgba(58, 91, 139, 0.08);
+    }
+
+    .version-widget summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .version-menu {
+      position: absolute;
+      top: 32px;
+      right: 0;
+      width: 430px;
+      max-height: min(70vh, 680px);
+      overflow: auto;
+      padding: 8px;
+      border: 1px solid rgba(104, 121, 150, 0.2);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 16px 40px rgba(58, 91, 139, 0.16);
+    }
+
+    .version-row {
+      display: grid;
+      grid-template-columns: 68px minmax(0, 1fr);
+      gap: 8px;
+      align-items: center;
+      min-height: 28px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+
+    .version-row.current {
+      background: #89d65a;
+      color: #10234b;
+      font-weight: 800;
+    }
+    .relation-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .panel-wrap {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(260px, 1fr));
+      gap: 20px;
+      height: 100%;
+    }
+
+    .panel {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid color-mix(in srgb, var(--accent) 32%, white);
+      border-radius: 18px;
+      background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 8%, white), var(--panel-bg) 45%, color-mix(in srgb, var(--accent) 5%, white));
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.82), var(--shadow);
+    }
+
+    .panel::before {
+      content: "";
+      position: absolute;
+      inset: 58px 28px auto;
+      height: 1px;
+      top: 158px;
+      background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 30%, transparent) 2px, transparent 2px, transparent 5px);
+    }
+
+    .panel::after {
+      content: attr(data-mark);
+      position: absolute;
+      top: 34px;
+      right: 34px;
+      color: color-mix(in srgb, var(--accent) 17%, transparent);
+      font-size: clamp(52px, 7vw, 86px);
+      font-weight: 900;
+      line-height: 1;
+      transform: rotate(-12deg);
+      pointer-events: none;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 46px 30px 0;
+      min-height: 136px;
+    }
+
+    .badge {
+      display: grid;
+      place-items: center;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      color: white;
+      background: color-mix(in srgb, var(--accent) 88%, white);
+      box-shadow: 0 16px 38px color-mix(in srgb, var(--accent) 26%, transparent);
+      flex: 0 0 auto;
+    }
+
+    .badge svg,
+    .card-icon svg {
+      width: 30px;
+      height: 30px;
+      fill: currentColor;
+    }
+
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: clamp(22px, 2.1vw, 30px);
+      letter-spacing: 0;
+    }
+
+    .panel p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .module-space {
+      position: absolute;
+      inset: 172px 0 62px;
+      touch-action: none;
+    }
+
+    .module-card {
+      position: absolute;
+      width: 118px;
+      height: 104px;
+      border: 1px solid color-mix(in srgb, var(--accent) 68%, white);
+      border-radius: 10px;
+      background:
+        linear-gradient(145deg, rgba(255, 255, 255, 0.92), color-mix(in srgb, var(--accent) 9%, white)),
+        rgba(255, 255, 255, 0.78);
+      box-shadow: 0 22px 44px color-mix(in srgb, var(--accent) 20%, transparent);
+      display: grid;
+      place-items: center;
+      padding: 12px;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 160ms ease, box-shadow 160ms ease;
+      z-index: 6;
+      touch-action: none;
+    }
+
+    .module-card.collapsed {
+      cursor: grab;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      overflow: visible;
+      border: 1px solid rgba(152, 169, 199, 0.62);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 10px 24px rgba(48, 76, 118, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(8px);
+    }
+
+    .module-card.collapsed-edge-top,
+    .module-card.collapsed-edge-bottom {
+      width: 128px !important;
+      height: 48px !important;
+      min-width: 128px;
+      flex-direction: row;
+      padding: 0 12px;
+    }
+
+    .module-card.collapsed-edge-left,
+    .module-card.collapsed-edge-right {
+      width: 48px !important;
+      height: 128px !important;
+      min-width: 48px;
+      flex-direction: column;
+      padding: 12px 0;
+      border-radius: 18px;
+    }
+
+    .module-card.collapsed .module-body,
+    .module-card.collapsed .corner-action,
+    .module-card.collapsed .action-menu,
+    .module-card.collapsed .drag-mark,
+    .module-card.collapsed .port,
+    .module-card.collapsed .resize-handle {
+      display: none !important;
+    }
+
+    .module-card.collapsed .config-warning {
+      position: static;
+      display: grid !important;
+      width: 30px;
+      height: 30px;
+      min-width: 30px;
+      margin: 0;
+      place-items: center;
+      box-shadow: 0 8px 18px rgba(232, 151, 21, 0.22);
+      transform: none;
+    }
+
+    .module-card.collapsed .id-wrap.outside {
+      position: static;
+      transform: none;
+      width: auto;
+      min-width: 44px;
+      padding: 0;
+      flex: 0 0 auto;
+    }
+
+    .module-card.collapsed .id-text {
+      display: block;
+      width: auto;
+      max-width: 72px;
+      height: 28px;
+      padding: 0;
+      line-height: 28px;
+      color: #072b73;
+      font-size: 20px;
+      font-weight: 700;
+      box-shadow: none;
+      background: transparent;
+      cursor: grab;
+    }
+
+    .module-card.collapsed-edge-left .id-wrap.outside,
+    .module-card.collapsed-edge-right .id-wrap.outside {
+      min-width: 0;
+      height: 58px;
+      display: grid;
+      place-items: center;
+    }
+
+    .module-card.collapsed-edge-left .id-text,
+    .module-card.collapsed-edge-right .id-text {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      height: 58px;
+      max-height: 58px;
+      line-height: 1;
+    }
+
+    .module-card.collapsed::after {
+      content: "›";
+      color: #7b8ca8;
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .module-card.collapsed-edge-top::after,
+    .module-card.collapsed-edge-bottom::after {
+      content: "⌄";
+      font-size: 20px;
+    }
+
+    .module-card.collapsed-edge-left::after {
+      content: "›";
+    }
+
+    .module-card.collapsed-edge-right::after {
+      content: "‹";
+    }
+
+    .module-card.hidden-by-collapse {
+      display: none !important;
+    }
+    .module-card:hover,
+    .module-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 24px 52px color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+
+    .module-body {
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      color: color-mix(in srgb, var(--accent) 86%, #10234b);
+      font-weight: 900;
+      font-size: 17px;
+      width: 100%;
+    }
+
+    .id-wrap {
+      display: grid;
+      justify-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .id-text {
+      max-width: 100%;
+      padding: 2px 6px;
+      border-radius: 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: text;
+    }
+
+    .module-card.selected .id-text,
+    .id-text:hover {
+      background: color-mix(in srgb, var(--accent) 10%, white);
+    }
+
+    .id-editor {
+      display: none;
+      width: min(112px, 90%);
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .module-card.editing .id-editor {
+      display: grid;
+    }
+
+    .module-card.editing .id-text {
+      display: none;
+    }
+
+    .id-input {
+      width: 100%;
+      min-width: 0;
+      height: 28px;
+      border: 1px solid color-mix(in srgb, var(--accent) 42%, white);
+      border-radius: 6px;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.92);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      text-align: center;
+      outline: none;
+    }
+
+    .id-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+
+    .desc-wrap {
+      display: grid;
+      justify-items: center;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .desc-text {
+      max-width: 100%;
+      min-height: 24px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: color-mix(in srgb, var(--accent) 84%, #10234b);
+      cursor: text;
+    }
+
+    .desc-text:empty::before {
+      content: "描述";
+      color: color-mix(in srgb, var(--muted) 68%, transparent);
+      font-weight: 700;
+    }
+
+    .module-card.selected .desc-text,
+    .desc-text:hover {
+      background: color-mix(in srgb, var(--accent) 10%, white);
+    }
+
+    .desc-editor {
+      display: none;
+      width: min(112px, 92%);
+    }
+
+    .module-card.desc-editing .desc-editor {
+      display: block;
+    }
+
+    .module-card.desc-editing .desc-text {
+      display: none;
+    }
+
+    .desc-input {
+      width: 100%;
+      min-width: 0;
+      height: 28px;
+      border: 1px solid color-mix(in srgb, var(--accent) 42%, white);
+      border-radius: 6px;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.92);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      text-align: center;
+      outline: none;
+    }
+
+    .desc-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+
+    .id-confirm {
+      height: 28px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 6px;
+      color: #fff;
+      background: var(--accent);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .card-icon {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      color: color-mix(in srgb, var(--accent) 90%, white);
+      filter: drop-shadow(0 12px 18px color-mix(in srgb, var(--accent) 22%, transparent));
+    }
+
+    .card-icon svg {
+      width: 34px;
+      height: 34px;
+    }
+
+    .drag-mark {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: grid;
+      grid-template-columns: repeat(2, 4px);
+      gap: 3px;
+      opacity: 0.55;
+    }
+
+    .drag-mark i {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--accent) 55%, #7184a8);
+    }
+
+    .port {
+      position: absolute;
+      top: 50%;
+      width: 13px;
+      height: 13px;
+      border: 2px solid white;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent), 0 6px 14px rgba(27, 45, 85, 0.18);
+      opacity: 0;
+      transform: translateY(-50%) scale(0.7);
+      pointer-events: none;
+      transition: opacity 120ms ease, transform 120ms ease;
+    }
+
+    .port.left {
+      left: -7px;
+    }
+
+    .port.right {
+      right: -7px;
+    }
+
+    .module-card.selected .port,
+    .module-card:hover .port {
+      opacity: 1;
+      transform: translateY(-50%) scale(1);
+      pointer-events: auto;
+    }
+
+    .resize-handle {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 4px 12px rgba(27, 45, 85, 0.18);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 120ms ease;
+    }
+
+    .module-card.selected .resize-handle,
+    .module-card:hover .resize-handle {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .resize-handle.nw {
+      top: -7px;
+      left: -7px;
+      cursor: nwse-resize;
+    }
+
+    .resize-handle.ne {
+      top: -7px;
+      right: -7px;
+      cursor: nesw-resize;
+    }
+
+    .resize-handle.sw {
+      bottom: -7px;
+      left: -7px;
+      cursor: nesw-resize;
+    }
+
+    .resize-handle.se {
+      right: -7px;
+      bottom: -7px;
+      cursor: nwse-resize;
+    }
+
+    .app.selecting {
+      cursor: crosshair;
+    }
+
+    .selection-rect {
+      stroke: #172544;
+      stroke-width: 1.5;
+      stroke-dasharray: 6 4;
+      fill: rgba(75, 130, 241, 0.12);
+      pointer-events: none;
+    }
+
+    .create-button {
+      position: absolute;
+      left: 50%;
+      bottom: 46px;
+      transform: translateX(-50%);
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      color: var(--accent);
+      border: 0;
+      background: transparent;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      z-index: 5;
+    }
+
+    .create-icon {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border: 1px dashed color-mix(in srgb, var(--accent) 46%, white);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.55);
+      font-size: 34px;
+      line-height: 1;
+      transition: transform 150ms ease, background 150ms ease;
+    }
+
+    .create-button:hover .create-icon {
+      transform: translateY(-2px);
+      background: color-mix(in srgb, var(--accent) 8%, white);
+    }
+
+    .hint {
+      position: absolute;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      color: #8a98b0;
+      font-size: 12px;
+      white-space: nowrap;
+      opacity: 0.78;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      z-index: 20;
+      transform: translateX(-50%) translateY(18px);
+      padding: 10px 16px;
+      border-radius: 999px;
+      color: #fff;
+      background: rgba(16, 35, 75, 0.86);
+      box-shadow: 0 12px 30px rgba(16, 35, 75, 0.2);
+      font-size: 14px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .relation-line {
+      stroke: var(--line);
+      stroke-width: 2.4;
+      fill: none;
+      filter: drop-shadow(0 7px 9px rgba(73, 91, 128, 0.14));
+    }
+
+    .relation-line.skill {
+      stroke: var(--skill);
+    }
+
+    .relation-line.effect {
+      stroke: var(--effect);
+    }
+
+    .relation-line.buff {
+      stroke: var(--buff);
+    }
+
+    .drag-line {
+      stroke: #405478;
+      stroke-width: 2;
+      fill: none;
+      stroke-dasharray: 7 7;
+    }
+
+    .effect-popover {
+      position: fixed;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      border: 1px solid rgba(75, 130, 241, 0.28);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.94);
+      box-shadow: 0 16px 38px rgba(44, 66, 112, 0.18);
+      backdrop-filter: blur(10px);
+    }
+
+    .effect-popover.show {
+      display: flex;
+    }
+
+    .effect-popover button {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border: 0;
+      border-radius: 6px;
+      color: #fff;
+      background: var(--skill);
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .effect-popover output {
+      display: grid;
+      place-items: center;
+      min-width: 48px;
+      height: 30px;
+      padding: 0 10px;
+      border: 1px solid rgba(75, 130, 241, 0.24);
+      border-radius: 6px;
+      color: var(--ink);
+      background: #f7faff;
+      font-weight: 800;
+    }
+    .header-actions {
+      display: grid;
+      gap: 8px;
+
+    }
+
+    .reset-button,
+    .export-button,
+    .organize-button {
+      width: 82px;
+      height: 30px;
+      border: 0;
+      border-radius: 6px;
+      color: #fff;
+      background: var(--skill);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 10px 22px rgba(75, 130, 241, 0.2);
+    }
+
+    .module-card.locked {
+      cursor: default;
+      border-style: dashed;
+    }
+
+    .module-card.locked .drag-mark,
+    .module-card.locked .resize-handle {
+      display: none;
+    }
+
+    .id-wrap.outside {
+      position: absolute;
+      left: 50%;
+      top: calc(100% + 6px);
+      width: max-content;
+      max-width: 180px;
+      padding: 3px 8px;
+      border: 1px solid color-mix(in srgb, var(--accent) 24%, white);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 8px 18px rgba(27, 45, 85, 0.12);
+      transform: translateX(-50%);
+      z-index: 8;
+    }
+
+    .id-wrap.outside .id-text {
+      max-width: 160px;
+    }
+
+    .id-editor {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .id-confirm {
+      display: none;
+    }
+
+    .resize-handle {
+      width: 26px;
+      height: 26px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      opacity: 0 !important;
+      pointer-events: auto !important;
+    }
+
+    .module-card.selected .resize-handle,
+    .module-card:hover .resize-handle {
+      pointer-events: auto;
+    }
+
+    .resize-handle.nw {
+      top: -8px;
+      left: -8px;
+    }
+
+    .resize-handle.ne {
+      top: -8px;
+      right: -8px;
+    }
+
+    .resize-handle.sw {
+      bottom: -8px;
+      left: -8px;
+    }
+
+    .resize-handle.se {
+      right: -8px;
+      bottom: -8px;
+    }
+
+    .corner-action {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border: 0;
+      border-radius: 6px;
+      color: color-mix(in srgb, var(--accent) 82%, #10234b);
+      background: rgba(255, 255, 255, 0.72);
+      font: inherit;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      z-index: 11;
+    }
+
+    .corner-action:hover,
+    .module-card.menu-open .corner-action {
+      color: #fff;
+      background: var(--accent);
+    }
+
+    .action-menu {
+      position: absolute;
+      top: 34px;
+      right: 6px;
+      display: none;
+      min-width: 76px;
+      padding: 5px;
+      border: 1px solid color-mix(in srgb, var(--accent) 24%, white);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 14px 30px rgba(27, 45, 85, 0.18);
+      z-index: 12;
+    }
+
+    .module-card.menu-open .action-menu {
+      display: grid;
+      gap: 4px;
+    }
+
+    .action-menu button {
+      height: 28px;
+      border: 0;
+      border-radius: 5px;
+      color: var(--ink);
+      background: transparent;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .action-menu button:hover {
+      color: #fff;
+      background: var(--accent);
+    }
+    .config-warning {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      display: none;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      color: #fff;
+      background: #f0a51b;
+      font-size: 14px;
+      font-weight: 900;
+      line-height: 1;
+      box-shadow: 0 8px 18px rgba(240, 165, 27, 0.28);
+      z-index: 11;
+    }
+
+    .module-card.needs-config .config-warning {
+      display: grid;
+    }
+
+    .config-panel {
+      position: fixed;
+      left: 24px;
+      right: 24px;
+      bottom: 20px;
+      z-index: 40;
+      height: min(34vh, 320px);
+      min-height: 238px;
+      border: 1px solid rgba(75, 130, 241, 0.24);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 20px 52px rgba(27, 45, 85, 0.2);
+      backdrop-filter: blur(12px);
+      overflow: hidden;
+    }
+
+    .config-panel[hidden] {
+      display: none;
+    }
+
+    .config-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 46px;
+      padding: 0 16px 0 18px;
+      border-bottom: 1px solid rgba(113, 132, 168, 0.18);
+    }
+
+    .config-title {
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    .config-close {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border: 0;
+      border-radius: 6px;
+      color: var(--ink);
+      background: transparent;
+      font-size: 22px;
+      cursor: pointer;
+    }
+
+    .config-close:hover {
+      color: #fff;
+      background: #405478;
+    }
+
+    .config-body {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(160px, 1fr));
+      gap: 12px;
+      height: calc(100% - 46px);
+      padding: 14px 16px 18px;
+      overflow: auto;
+    }
+
+    .config-field {
+      display: grid;
+      gap: 6px;
+      align-content: start;
+      min-width: 0;
+    }
+
+    .config-field.wide {
+      grid-column: span 2;
+    }
+
+    .config-field label {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .config-field input,
+    .config-field select {
+      width: 100%;
+      min-width: 0;
+      height: 32px;
+      border: 1px solid rgba(113, 132, 168, 0.32);
+      border-radius: 6px;
+      color: var(--ink);
+      background: #fff;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      outline: none;
+      padding: 0 9px;
+    }
+
+    .config-field input:focus,
+    .config-field select:focus {
+      border-color: var(--skill);
+      box-shadow: 0 0 0 3px rgba(75, 130, 241, 0.14);
+    }
+
+    .priority-pair,
+    .prompt-pair {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+      gap: 8px;
+    }
+
+    .prompt-pair {
+      grid-template-columns: minmax(0, 1fr) 58px;
+    }
+
+    .relation-pair {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 58px;
+      gap: 8px;
+    }
+
+    .prompt-pair button,
+    .relation-pair button {
+      height: 32px;
+      border: 0;
+      border-radius: 6px;
+      color: #fff;
+      background: var(--buff);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .relation-pair button {
+      background: var(--effect);
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    @media (max-width: 980px) {
+      .config-body {
+        grid-template-columns: repeat(auto-fill, 132px);
+      }
+    }
+
+
+
+    @media (max-width: 980px) {
+      body {
+        overflow: auto;
+      }
+
+      .app {
+        min-width: 940px;
+        min-height: 720px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" id="app">
+    <aside class="version-widget" aria-label="版本说明">
+      <details>
+        <summary>当前版本：v0.24</summary>
+        <div class="version-menu" role="list">
+          <div class="version-row current" role="listitem"><span>v0.24</span><span>修复引号转义导致的创建方块失效问题。</span></div>
+          <div class="version-row" role="listitem"><span>v0.23</span><span>优化贴边收缩样式，区分长边与宽边胶囊。</span></div>
+          <div class="version-row" role="listitem"><span>v0.22</span><span>补全 v0.20 以前的历史版本说明。</span></div>
+          <div class="version-row" role="listitem"><span>v0.21</span><span>增加贴边收缩与拖出恢复功能。</span></div>
+          <div class="version-row" role="listitem"><span>v0.20</span><span>建立版本号与版本说明入口。</span></div>
+          <div class="version-row" role="listitem"><span>v0.19</span><span>优化新建聚焦、描述自适应和整理排序规则。</span></div>
+          <div class="version-row" role="listitem"><span>v0.18</span><span>补充 BUFF 区域导出 Excel 基础字段。</span></div>
+          <div class="version-row" role="listitem"><span>v0.17</span><span>补充效果区域导出 Excel 映射规则。</span></div>
+          <div class="version-row" role="listitem"><span>v0.16</span><span>优化共享关联命名，后续关联不覆盖已有名称。</span></div>
+          <div class="version-row" role="listitem"><span>v0.15</span><span>缩短编辑区域输入框长度，提升表单密度。</span></div>
+          <div class="version-row" role="listitem"><span>v0.14</span><span>明确复杂字段配置化映射的扩展方向。</span></div>
+          <div class="version-row" role="listitem"><span>v0.13</span><span>一键整理后对重合连线进行曲线分流。</span></div>
+          <div class="version-row" role="listitem"><span>v0.12</span><span>优化一键整理间距，并改为优先按列排列。</span></div>
+          <div class="version-row" role="listitem"><span>v0.11</span><span>新增一键整理，按 ID 后缀自动排列方块。</span></div>
+          <div class="version-row" role="listitem"><span>v0.10</span><span>修正核心技能模型格式并补齐技能名称导出。</span></div>
+          <div class="version-row" role="listitem"><span>v0.09</span><span>扩展技能冷却、动作、效果类型与宠物导出规则。</span></div>
+          <div class="version-row" role="listitem"><span>v0.08</span><span>新增导出 Excel，并优先完成技能表填充。</span></div>
+          <div class="version-row" role="listitem"><span>v0.07</span><span>优化长按框选体验，避免误选文字和卡住。</span></div>
+          <div class="version-row" role="listitem"><span>v0.06</span><span>修复框选批量选择，并同步编辑区自定义描述。</span></div>
+          <div class="version-row" role="listitem"><span>v0.05</span><span>支持批量框选、移动、删除、缩放与锁定限制。</span></div>
+          <div class="version-row" role="listitem"><span>v0.04</span><span>ID 移到底部显示，方块内改为可编辑描述。</span></div>
+          <div class="version-row" role="listitem"><span>v0.03</span><span>完善技能、效果、BUFF 的编辑字段与关联列表。</span></div>
+          <div class="version-row" role="listitem"><span>v0.02</span><span>新增编辑窗口、双击编辑与未配置感叹号提示。</span></div>
+          <div class="version-row" role="listitem"><span>v0.01</span><span>建立技能、效果、BUFF 三区域方块管理雏形。</span></div>
+        </div></details>
+    </aside>
+    <svg class="relation-layer" id="relationLayer" aria-hidden="true">
+      <defs>
+        <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#7184a8"></path>
+        </marker>
+        <marker id="arrowSkill" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#4b82f1"></path>
+        </marker>
+        <marker id="arrowEffect" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#55be72"></path>
+        </marker>
+        <marker id="arrowBuff" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#8064e8"></path>
+        </marker>
+      </defs>
+    </svg>
+
+    <section class="panel-wrap" id="board">
+      <article class="panel" data-type="skill" data-mark="⚔" style="--accent: var(--skill)">
+        <header class="panel-header">
+          <div class="badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M6.6 19.4 4.6 17.4l4.9-4.9-2-2 2.1-2.1 2 2 5.7-5.7 2 2-5.7 5.7 2 2-2.1 2.1-2-2-4.9 4.9Zm-2.9.9 2.2-2.2 2 2-2.2 2.2H3.7v-2Zm14.5-14.5-2-2 2.5-2.5 2 2-2.5 2.5Z"/></svg>
+          </div>
+          <div>
+            <h2>技能区域</h2>
+            <p>管理技能及其属性</p>
+          </div>
+          <div class="header-actions">
+            <button class="organize-button" type="button" id="organizeBoard">一键整理</button>
+            <button class="export-button" type="button" id="exportExcel">导出Excel</button>
+            <button class="reset-button" type="button" id="resetBoard">重置</button>
+          </div>
+        </header>
+        <div class="module-space" data-space="skill"></div>
+        <button class="create-button" type="button" data-create="skill" aria-label="创建技能">
+          <span class="create-icon">+</span>
+          <span>创建技能</span>
+        </button>
+        <div class="hint">技能产生效果</div>
+      </article>
+
+      <article class="panel" data-type="effect" data-mark="✦" style="--accent: var(--effect)">
+        <header class="panel-header">
+          <div class="badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 2.5 14.8 9.2 21.5 12 14.8 14.8 12 21.5 9.2 14.8 2.5 12 9.2 9.2 12 2.5Z"/></svg>
+          </div>
+          <div>
+            <h2>效果区域</h2>
+            <p>管理技能触发的效果</p>
+          </div>
+        </header>
+        <div class="module-space" data-space="effect"></div>
+        <button class="create-button" type="button" data-create="effect" aria-label="创建效果">
+          <span class="create-icon">+</span>
+          <span>创建效果</span>
+        </button>
+        <div class="hint">效果产生 BUFF</div>
+      </article>
+
+      <article class="panel" data-type="buff" data-mark="🛡" style="--accent: var(--buff)">
+        <header class="panel-header">
+          <div class="badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 2.2 20 5.2v5.6c0 5.1-3.4 9.7-8 11-4.6-1.3-8-5.9-8-11V5.2l8-3Zm0 3L7 7.1v3.7c0 3.2 2 6.3 5 7.7 3-1.4 5-4.5 5-7.7V7.1l-5-1.9Z"/></svg>
+          </div>
+          <div>
+            <h2>BUFF区域</h2>
+            <p>管理增益状态与属性</p>
+          </div>
+        </header>
+        <div class="module-space" data-space="buff"></div>
+        <button class="create-button" type="button" data-create="buff" aria-label="创建BUFF">
+          <span class="create-icon">+</span>
+          <span>创建BUFF</span>
+        </button>
+        <div class="hint">最低级状态模块</div>
+      </article>
+    </section>
+    <div class="effect-popover" id="effectPopover" role="dialog" aria-label="效果数量">
+      <button type="button" data-effect-step="-1" aria-label="减少效果">-</button>
+      <output id="effectCount">0</output>
+      <button type="button" data-effect-step="1" aria-label="增加效果">+</button>
+    </div>
+    <section class="config-panel" id="configPanel" aria-label="方块配置" hidden>
+      <header class="config-head">
+        <div class="config-title" id="configTitle">配置</div>
+        <button class="config-close" type="button" id="configClose" aria-label="关闭配置">×</button>
+      </header>
+      <div class="config-body" id="configBody"></div>
+    </section>
+    <div class="toast" id="toast"></div>
+  </main>
+
+  <script>
+    const types = ["skill", "effect", "buff"];
+    const labels = {
+      skill: "技能",
+      effect: "效果",
+      buff: "BUFF"
+    };
+    const colors = {
+      skill: "#4b82f1",
+      effect: "#55be72",
+      buff: "#8064e8"
+    };
+    const icons = {
+      skill: '<svg viewBox="0 0 24 24"><path d="M6.6 19.4 4.6 17.4l4.9-4.9-2-2 2.1-2.1 2 2 5.7-5.7 2 2-5.7 5.7 2 2-2.1 2.1-2-2-4.9 4.9Zm-2.9.9 2.2-2.2 2 2-2.2 2.2H3.7v-2Zm14.5-14.5-2-2 2.5-2.5 2 2-2.5 2.5Z"/></svg>',
+      effect: '<svg viewBox="0 0 24 24"><path d="M12 2.5 14.8 9.2 21.5 12 14.8 14.8 12 21.5 9.2 14.8 2.5 12 9.2 9.2 12 2.5Z"/></svg>',
+      buff: '<svg viewBox="0 0 24 24"><path d="M12 2.2 20 5.2v5.6c0 5.1-3.4 9.7-8 11-4.6-1.3-8-5.9-8-11V5.2l8-3Zm0 3L7 7.1v3.7c0 3.2 2 6.3 5 7.7 3-1.4 5-4.5 5-7.7V7.1l-5-1.9Z"/></svg>'
+    };
+
+    const app = document.querySelector("#app");
+    const layer = document.querySelector("#relationLayer");
+    const popover = document.querySelector("#effectPopover");
+    const effectCount = document.querySelector("#effectCount");
+    const resetButton = document.querySelector("#resetBoard");
+    const exportButton = document.querySelector("#exportExcel");
+    const organizeButton = document.querySelector("#organizeBoard");
+    const configPanel = document.querySelector("#configPanel");
+    const configTitle = document.querySelector("#configTitle");
+    const configBody = document.querySelector("#configBody");
+    const configClose = document.querySelector("#configClose");
+    const spaces = Object.fromEntries(types.map(type => [type, document.querySelector(`[data-space="${type}"]`)]));
+    const state = {
+      counts: { skill: 0, effect: 0, buff: 0 },
+      linkSeq: 0,
+      modules: new Map(),
+      links: [],
+      selectedId: null,
+      selectedIds: new Set(),
+      activeSkillId: null,
+      drag: null,
+      move: null,
+      resize: null,
+      selection: null,
+      openMenuId: null,
+      editorId: null,
+      suppressCanvasClick: false
+    };
+
+    document.querySelectorAll("[data-create]").forEach(button => {
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        closeActionMenu();
+        const module = createModule(button.dataset.create, { manualId: true, startEditing: true });
+        selectModule(module.id);
+        draw();
+      });
+    });
+
+    organizeButton?.addEventListener("click", event => {
+      event.stopPropagation();
+      organizeBoard();
+    });
+
+    resetButton?.addEventListener("click", event => {
+      event.stopPropagation();
+      resetBoard();
+    });
+
+    exportButton?.addEventListener("click", event => {
+      event.stopPropagation();
+      exportExcel();
+    });
+
+    configClose?.addEventListener("click", event => {
+      event.stopPropagation();
+      closeEditor();
+    });
+
+    app.addEventListener("pointerdown", event => {
+      const selectionSpace = event.target.closest(".module-space");
+      if (!selectionSpace || event.target.closest(".module-card") || event.target.closest(".create-button") || event.target.closest(".effect-popover") || event.target.closest(".config-panel") || event.target.closest(".reset-button")) return;
+      event.preventDefault();
+      clearNativeSelection();
+      state.selection = {
+        timer: setTimeout(() => startSelection(), 260),
+        active: false,
+        start: { x: event.clientX, y: event.clientY },
+        current: { x: event.clientX, y: event.clientY },
+        pointerId: event.pointerId,
+        space: selectionSpace
+      };
+      selectionSpace.setPointerCapture?.(event.pointerId);
+    });
+
+    app.addEventListener("pointermove", event => {
+      if (state.selection) event.preventDefault();
+      if (state.selection && !state.selection.active) {
+        state.selection.current = { x: event.clientX, y: event.clientY };
+      }
+      if (state.selection?.active) {
+        extendSelection(event);
+        return;
+      }
+      if (state.resize) {
+        resizeModule(event);
+        return;
+      }
+      if (state.move) {
+        moveModule(event);
+        return;
+      }
+      if (state.drag) {
+        if (Math.abs(event.clientX - state.drag.startX) + Math.abs(event.clientY - state.drag.startY) > 4) {
+          state.drag.moved = true;
+        }
+        state.drag.pointer = { x: event.clientX, y: event.clientY };
+        draw();
+      }
+    });
+
+    app.addEventListener("pointerup", event => {
+      if (state.selection) {
+        event.preventDefault();
+        finishSelection();
+      }
+      if (state.resize) {
+        finishResize();
+        return;
+      }
+      if (state.move) {
+        finishMove();
+        return;
+      }
+      if (state.drag) {
+        if (!state.drag.moved) {
+          removeLinksAtPort(state.drag.fromId, state.drag.side);
+        } else {
+          const dropTarget = document.elementFromPoint(event.clientX, event.clientY);
+          const targetCard = dropTarget?.closest(".module-card");
+          if (targetCard) {
+            tryCreateLink(state.drag.fromId, targetCard.dataset.id);
+          }
+        }
+        state.drag = null;
+        draw();
+      }
+    });
+
+    app.addEventListener("pointercancel", finishSelection);
+    app.addEventListener("lostpointercapture", finishSelection);
+    window.addEventListener("blur", finishSelection);
+
+    app.addEventListener("click", event => {
+      if (state.suppressCanvasClick) {
+        state.suppressCanvasClick = false;
+        return;
+      }
+      const editingInput = document.querySelector(".module-card.editing .id-input");
+      if (editingInput && !event.target.closest(".module-card.editing")) editingInput.blur();
+      const descEditingInput = document.querySelector(".module-card.desc-editing .desc-input");
+      if (descEditingInput && !event.target.closest(".module-card.desc-editing")) descEditingInput.blur();
+      if (!event.target.closest(".action-menu") && !event.target.closest(".corner-action")) closeActionMenu();
+      if (!event.target.closest(".module-card") && !event.target.closest(".create-button") && !event.target.closest(".effect-popover") && !event.target.closest(".config-panel")) {
+        selectModule(null);
+        hideEffectPopover();
+      }
+    });
+
+    popover.addEventListener("click", event => {
+      event.stopPropagation();
+      const button = event.target.closest("[data-effect-step]");
+      if (!button || !state.activeSkillId) return;
+      changeChildCount(state.activeSkillId, Number(button.dataset.effectStep));
+    });
+
+    window.addEventListener("resize", () => {
+      state.modules.forEach(module => constrainModule(module));
+      draw();
+    });
+
+    document.addEventListener("keydown", event => {
+      if (event.target.closest?.('input, select, textarea, [contenteditable="true"]')) return;
+      if ((event.key === "Delete" || event.key === "Backspace") && state.selectedIds.size) {
+        event.preventDefault();
+        deleteSelectedModules();
+        return;
+      }
+      if (event.key !== "Enter" || !state.selectedId) return;
+      const parent = state.modules.get(state.selectedId);
+      if (!parent) return;
+      const childType = nextType(parent.type);
+      if (!childType) return showToast("BUFF 不再关联创建技能");
+      const child = createModule(childType, { parentId: parent.id });
+      addLink(parent.id, child.id);
+      selectModule(child.id);
+      draw();
+    });
+
+    function createModule(type, options = {}) {
+      state.counts[type] += 1;
+      const id = `${type}-${state.counts[type]}`;
+      const displayId = options.displayId || makeDefaultDisplayId(type, options.parentId);
+      const card = document.createElement("div");
+      card.className = "module-card";
+      card.dataset.id = id;
+      card.dataset.type = type;
+      card.style.setProperty("--accent", colors[type]);
+      card.innerHTML = `
+        <span class="port left" data-side="left" title="点击取消该端点连线，拖拽创建关联"></span>
+        <span class="port right" data-side="right" title="点击取消该端点连线，拖拽创建关联"></span>
+        <span class="resize-handle nw" data-corner="nw" title="拖拽缩放"></span>
+        <span class="resize-handle ne" data-corner="ne" title="拖拽缩放"></span>
+        <span class="resize-handle sw" data-corner="sw" title="拖拽缩放"></span>
+        <span class="resize-handle se" data-corner="se" title="拖拽缩放"></span>
+        <span class="config-warning" title="该方块未编辑。">!</span>
+        <button class="corner-action" type="button" aria-label="方块选项">⋯</button>
+        <span class="action-menu" role="menu">
+          <button type="button" data-action="edit">编辑</button>
+          <button type="button" data-action="clone-branch">分身</button>
+          <button type="button" data-action="delete">删除</button>
+          <button type="button" data-action="lock">锁定</button>
+        </span>
+        <span class="drag-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <div class="module-body">
+          <span class="card-icon">${icons[type]}</span>
+          <span class="desc-wrap">
+            <span class="desc-text" title="单击输入描述"></span>
+            <span class="desc-editor">
+              <input class="desc-input" type="text" autocomplete="off" aria-label="自定义描述">
+            </span>
+          </span>
+        </div>
+        <span class="id-wrap outside">
+          <span class="id-text" title="单击修改ID"></span>
+          <span class="id-editor">
+            <input class="id-input" type="text" inputmode="numeric" autocomplete="off" aria-label="ID">
+          </span>
+        </span>
+      `;
+      spaces[type].appendChild(card);
+
+      const module = {
+        id,
+        type,
+        el: card,
+        displayId,
+        config: createDefaultConfig(type, displayId),
+        customDescription: options.customDescription || '',
+        manualId: Boolean(options.manualId),
+        parentId: options.parentId || null,
+        width: 118,
+        height: 104,
+        locked: false,
+        collapsed: false,
+        collapsedBy: null,
+        collapseEdge: null,
+        expandedGeometry: null,
+        generatedEffects: [],
+        suppressClick: false
+      };
+      state.modules.set(id, module);
+      placeModule(module);
+      renderModuleId(module);
+      updateConfigWarning(module);
+      renderDescription(module);
+      bindModuleEvents(module);
+
+      if (options.startEditing) {
+        requestAnimationFrame(() => beginIdEdit(module, true));
+      }
+
+      return module;
+    }
+
+    function bindModuleEvents(module) {
+      const { id, type, el: card } = module;
+
+      card.addEventListener("dblclick", event => {
+        event.stopPropagation();
+        openEditor(id);
+      });
+
+      card.addEventListener("click", event => {
+        event.stopPropagation();
+        if (module.suppressClick) {
+          module.suppressClick = false;
+          return;
+        }
+        selectModule(id);
+        if (nextType(type)) {
+          showEffectPopover(id);
+        } else {
+          hideEffectPopover();
+        }
+      });
+
+      card.addEventListener("pointerdown", event => {
+        if (!module.collapsed && (event.target.closest(".port") || event.target.closest(".resize-handle") || event.target.closest(".id-wrap") || event.target.closest(".desc-wrap") || event.target.closest(".corner-action") || event.target.closest(".action-menu"))) return;
+        if (module.locked) return;
+        event.stopPropagation();
+        closeActionMenu();
+        if (module.collapsed) uncollapseModule(module);
+        if (!state.selectedIds.has(id)) selectModule(id);
+        const moving = getSelectedModules().filter(item => !item.locked);
+        state.move = {
+          id,
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          modules: moving.map(item => ({ module: item, originX: item.x, originY: item.y })),
+          moved: false,
+          collapseCandidate: null,
+          collapseTimer: null
+        };
+        card.setPointerCapture(event.pointerId);
+      });
+
+      card.querySelector(".config-warning").addEventListener("click", event => {
+        event.stopPropagation();
+        showToast("该方块未编辑。");
+        openEditor(id);
+      });
+
+      card.querySelector(".desc-text").addEventListener("click", event => {
+        event.stopPropagation();
+        selectModule(id);
+        closeActionMenu();
+        beginDescriptionEdit(module);
+      });
+
+      card.querySelector(".desc-input").addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.target.blur();
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          cancelDescriptionEdit(module);
+        }
+      });
+
+      card.querySelector(".desc-input").addEventListener("blur", () => confirmDescriptionEdit(module));
+
+      card.querySelector(".id-text").addEventListener("click", event => {
+        event.stopPropagation();
+        selectModule(id);
+        closeActionMenu();
+        beginIdEdit(module);
+      });
+
+      card.querySelector(".id-input").addEventListener("input", event => {
+        event.target.value = event.target.value.replace(/\D/g, "");
+      });
+
+      card.querySelector(".id-input").addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.target.blur();
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          cancelIdEdit(module);
+        }
+      });
+
+      card.querySelector(".id-input").addEventListener("blur", () => confirmIdEdit(module, true));
+
+      card.querySelectorAll(".port").forEach(port => {
+        port.addEventListener("pointerdown", event => {
+          event.stopPropagation();
+          closeActionMenu();
+          if (module.locked) return;
+          selectModule(id);
+          port.setPointerCapture(event.pointerId);
+          state.drag = {
+            fromId: id,
+            side: port.dataset.side,
+            startX: event.clientX,
+            startY: event.clientY,
+            moved: false,
+            pointer: { x: event.clientX, y: event.clientY }
+          };
+          draw();
+        });
+      });
+
+      card.querySelectorAll(".resize-handle").forEach(handle => {
+        handle.addEventListener("pointerdown", event => {
+          if (module.locked) return;
+          event.stopPropagation();
+          closeActionMenu();
+          if (!state.selectedIds.has(id)) selectModule(id);
+          hideEffectPopover();
+          handle.setPointerCapture(event.pointerId);
+          const resizing = getSelectedModules().filter(item => !item.locked);
+          state.resize = {
+            id,
+            corner: handle.dataset.corner,
+            startX: event.clientX,
+            startY: event.clientY,
+            originX: module.x,
+            originY: module.y,
+            width: module.width,
+            height: module.height,
+            modules: resizing.map(item => ({ module: item, originX: item.x, originY: item.y, width: item.width, height: item.height }))
+          };
+        });
+      });
+
+      card.querySelector(".corner-action").addEventListener("click", event => {
+        event.stopPropagation();
+        if (!state.selectedIds.has(id)) selectModule(id);
+        hideEffectPopover();
+        if (module.locked) {
+          setLocked(module, false);
+          showToast("已解锁");
+          return;
+        }
+        toggleActionMenu(id);
+      });
+
+      card.querySelector(".action-menu").addEventListener("click", event => {
+        event.stopPropagation();
+        const button = event.target.closest("[data-action]");
+        if (!button) return;
+        if (button.dataset.action === "edit") {
+          openEditor(id);
+          closeActionMenu();
+        }
+        if (button.dataset.action === "clone-branch") {
+          applyCloneBranch(module);
+          closeActionMenu();
+        }
+        if (button.dataset.action === "delete") {
+          if (state.selectedIds.has(id) && state.selectedIds.size > 1) deleteSelectedModules();
+          else deleteModuleTree(id);
+        }
+        if (button.dataset.action === "lock") {
+          setLocked(module, true);
+          closeActionMenu();
+          showToast("已锁定");
+        }
+      });
+    }
+
+    function organizeBoard() {
+      closeActionMenu();
+      hideEffectPopover();
+      types.forEach(type => organizeModulesByType(type));
+      draw();
+      showToast("已整理方块");
+    }
+
+    function organizeModulesByType(type) {
+      const space = spaces[type];
+      const modules = [...state.modules.values()]
+        .filter(module => module.type === type)
+        .sort((a, b) => idTailRank(a.displayId) - idTailRank(b.displayId) || Number(a.displayId) - Number(b.displayId) || String(a.displayId).localeCompare(String(b.displayId), "zh-Hans-CN", { numeric: true }));
+      if (!modules.length) return;
+      const maxColumns = 4;
+      const minGapX = 18;
+      const minGapY = 46;
+      const paddingX = 8;
+      const paddingTop = 18;
+      const maxWidth = Math.max(...modules.map(module => module.width));
+      const maxHeight = Math.max(...modules.map(module => module.height));
+      const usableWidth = Math.max(0, space.clientWidth - paddingX * 2);
+      const columns = Math.max(1, Math.min(maxColumns, Math.floor((usableWidth + minGapX) / (maxWidth + minGapX))));
+      const gapX = columns === 1 ? 0 : Math.max(minGapX, (usableWidth - columns * maxWidth) / (columns - 1));
+      const rowStep = maxHeight + minGapY;
+      const availableHeight = Math.max(maxHeight, space.clientHeight - paddingTop);
+      const rowsPerColumn = Math.max(1, Math.floor((availableHeight + minGapY) / rowStep));
+      modules.forEach((module, index) => {
+        const column = Math.floor(index / rowsPerColumn);
+        const row = index % rowsPerColumn;
+        module.x = paddingX + column * (maxWidth + gapX) + (maxWidth - module.width) / 2;
+        module.y = paddingTop + row * rowStep;
+        module.x = clamp(module.x, 0, Math.max(0, space.clientWidth - module.width));
+        module.y = Math.max(0, module.y);
+        applyModuleGeometry(module);
+      });
+    }
+
+    function idTailRank(displayId) {
+      const digits = String(displayId || "").replace(/\D/g, "");
+      const sortKey = digits.length > 4 ? digits.slice(-4) : digits;
+      const value = Number(sortKey);
+      return Number.isNaN(value) ? Number.MAX_SAFE_INTEGER : value;
+    }
+
+    function placeModule(module) {
+      const space = spaces[module.type];
+      const index = state.counts[module.type] - 1;
+      const x = Math.max(18, (space.clientWidth - module.width) / 2 + ((index % 3) - 1) * 24);
+      const y = 36 + (index % 5) * 126;
+      module.x = clamp(x, 8, Math.max(8, space.clientWidth - module.width - 8));
+      module.y = clamp(y, 8, Math.max(8, space.clientHeight - module.height - 8));
+      applyModuleGeometry(module);
+      requestAnimationFrame(draw);
+    }
+
+    function moveModule(event) {
+      const dx = event.clientX - state.move.startX;
+      const dy = event.clientY - state.move.startY;
+      if (Math.abs(dx) + Math.abs(dy) > 4) {
+        state.move.moved = true;
+        state.move.modules.forEach(item => item.module.suppressClick = true);
+        hideEffectPopover();
+      }
+      state.move.modules.forEach(item => {
+        const module = item.module;
+        const space = spaces[module.type];
+        module.x = clamp(item.originX + dx, 0, Math.max(0, space.clientWidth - module.width));
+        module.y = clamp(item.originY + dy, 0, Math.max(0, space.clientHeight - module.height));
+        applyModuleGeometry(module);
+      });
+      updateMoveCollapseCandidate();
+      draw();
+    }
+
+    function finishMove() {
+      clearMoveCollapseTimer();
+      if (state.move.moved) {
+        state.move.modules.forEach(item => item.module.suppressClick = true);
+      }
+      state.move = null;
+      draw();
+    }
+
+    function clearMoveCollapseTimer() {
+      if (state.move?.collapseTimer) clearTimeout(state.move.collapseTimer);
+      if (state.move) {
+        state.move.collapseTimer = null;
+        state.move.collapseCandidate = null;
+      }
+    }
+
+    function updateMoveCollapseCandidate() {
+      const primary = state.modules.get(state.move?.id);
+      if (!primary || primary.collapsed || isHiddenByCollapse(primary)) return clearMoveCollapseTimer();
+      const edge = getNearPanelEdge(primary);
+      if (!edge) return clearMoveCollapseTimer();
+      if (state.move.collapseCandidate === edge && state.move.collapseTimer) return;
+      clearMoveCollapseTimer();
+      state.move.collapseCandidate = edge;
+      state.move.collapseTimer = setTimeout(() => {
+        const current = state.modules.get(state.move?.id);
+        if (!current || current.collapsed || getNearPanelEdge(current) !== edge) return;
+        collapseModule(current, edge);
+        state.move.modules = [{ module: current, originX: current.x, originY: current.y }];
+        state.move.startX = current.el.getBoundingClientRect().left + 8;
+        state.move.startY = current.el.getBoundingClientRect().top + 8;
+        draw();
+      }, 500);
+    }
+
+    function getNearPanelEdge(module) {
+      const space = spaces[module.type];
+      const threshold = 12;
+      if (module.x <= threshold) return "left";
+      if (module.x + module.width >= space.clientWidth - threshold) return "right";
+      if (module.y <= threshold) return "top";
+      if (module.y + module.height >= space.clientHeight - threshold) return "bottom";
+      return null;
+    }
+
+    function getCollapsedSize(edge) {
+      return edge === "left" || edge === "right" ? { width: 48, height: 128 } : { width: 128, height: 48 };
+    }
+
+    function getModuleRenderSize(module) {
+      return module.collapsed ? getCollapsedSize(module.collapseEdge) : { width: module.width, height: module.height };
+    }
+
+    function collapseModule(module, edge) {
+      if (module.collapsed) return;
+      const space = spaces[module.type];
+      const size = getCollapsedSize(edge);
+      module.expandedGeometry = { x: module.x, y: module.y, width: module.width, height: module.height };
+      module.collapsed = true;
+      module.collapseEdge = edge;
+      if (edge === "left") module.x = 0;
+      if (edge === "right") module.x = Math.max(0, space.clientWidth - size.width);
+      if (edge === "top") module.y = 0;
+      if (edge === "bottom") module.y = Math.max(0, space.clientHeight - size.height);
+      module.x = clamp(module.x, 0, Math.max(0, space.clientWidth - size.width));
+      module.y = clamp(module.y, 0, Math.max(0, space.clientHeight - size.height));
+      module.el.classList.add("collapsed", `collapsed-edge-${edge}`);
+      collectCollapseChildren(module.id).forEach(child => {
+        child.collapsedBy = module.id;
+        child.el.classList.add("hidden-by-collapse");
+      });
+      applyModuleGeometry(module);
+      hideEffectPopover();
+      closeEditor();
+    }
+
+    function uncollapseModule(module) {
+      if (!module.collapsed) return;
+      const geometry = module.expandedGeometry || { width: module.width, height: module.height, x: module.x, y: module.y };
+      module.collapsed = false;
+      module.collapseEdge = null;
+      module.expandedGeometry = null;
+      module.width = geometry.width;
+      module.height = geometry.height;
+      module.x = geometry.x;
+      module.y = geometry.y;
+      module.el.classList.remove("collapsed", "collapsed-edge-left", "collapsed-edge-right", "collapsed-edge-top", "collapsed-edge-bottom");
+      state.modules.forEach(item => {
+        if (item.collapsedBy === module.id) {
+          item.collapsedBy = null;
+          item.el.classList.remove("hidden-by-collapse");
+        }
+      });
+      constrainModule(module);
+      draw();
+    }
+
+    function collectCollapseChildren(rootId) {
+      const result = [];
+      const visited = new Set([rootId]);
+      const visit = id => state.links.forEach(link => {
+        const nextId = link.fromId === id ? link.toId : link.toId === id ? link.fromId : null;
+        if (!nextId || visited.has(nextId)) return;
+        const child = state.modules.get(nextId);
+        if (!child) return;
+        visited.add(nextId);
+        result.push(child);
+        visit(nextId);
+      });
+      visit(rootId);
+      return result;
+    }
+
+    function isHiddenByCollapse(module) {
+      return Boolean(module?.collapsedBy);
+    }
+    function resizeModule(event) {
+      const primary = state.modules.get(state.resize.id);
+      if (!primary || primary.locked) return;
+      const ratio = state.resize.height / state.resize.width;
+      const dx = event.clientX - state.resize.startX;
+      const dy = event.clientY - state.resize.startY;
+      const horizontal = state.resize.corner.includes("w") ? -dx : dx;
+      const vertical = state.resize.corner.includes("n") ? -dy : dy;
+      const delta = Math.abs(horizontal) > Math.abs(vertical) ? horizontal : vertical / ratio;
+      state.resize.modules.forEach(item => {
+        const module = item.module;
+        const space = spaces[module.type];
+        const limits = getSizeLimits(module.type);
+        const itemRatio = item.height / item.width;
+        const width = clamp(item.width + delta, limits.min, limits.max);
+        const height = width * itemRatio;
+        module.width = width;
+        module.height = height;
+        module.x = state.resize.corner.includes("w") ? item.originX + item.width - width : item.originX;
+        module.y = state.resize.corner.includes("n") ? item.originY + item.height - height : item.originY;
+        module.x = clamp(module.x, 0, Math.max(0, space.clientWidth - module.width));
+        module.y = Math.max(0, module.y);
+        applyModuleGeometry(module);
+      });
+      draw();
+    }
+
+    function finishResize() {
+      state.resize = null;
+      closeEditor();
+      draw();
+    }
+    function constrainModule(module) {
+      const limits = getSizeLimits(module.type);
+      module.width = clamp(module.width, limits.min, limits.max);
+      module.height = module.width * (104 / 118);
+      const space = spaces[module.type];
+      module.x = clamp(module.x, 0, Math.max(0, space.clientWidth - module.width));
+      module.y = clamp(module.y, 0, Math.max(0, space.clientHeight - module.height));
+      applyModuleGeometry(module);
+    }
+
+    function applyModuleGeometry(module) {
+      module.el.style.left = `${module.x}px`;
+      module.el.style.top = `${module.y}px`;
+      const size = getModuleRenderSize(module);
+      module.el.style.width = `${size.width}px`;
+      module.el.style.height = `${size.height}px`;
+      updateIdPlacement(module);
+    }
+
+    function getSizeLimits(type) {
+      const width = spaces[type].clientWidth || 300;
+      return {
+        min: Math.max(42, width / 10),
+        max: Math.max(118, width / 2)
+      };
+    }
+
+    function selectModule(id, options = {}) {
+      if (!id) {
+        state.selectedId = null;
+        state.selectedIds.clear();
+      } else if (options.additive) {
+        state.selectedIds.add(id);
+        state.selectedId = id;
+      } else {
+        state.selectedIds = new Set([id]);
+        state.selectedId = id;
+      }
+      syncSelectedClasses();
+    }
+
+    function selectModules(ids) {
+      state.selectedIds = new Set(ids.filter(id => state.modules.has(id)));
+      state.selectedId = [...state.selectedIds][0] || null;
+      syncSelectedClasses();
+    }
+
+    function syncSelectedClasses() {
+      document.querySelectorAll(".module-card").forEach(card => {
+        card.classList.toggle("selected", state.selectedIds.has(card.dataset.id));
+      });
+    }
+
+    function getSelectedModules() {
+      return [...state.selectedIds].map(id => state.modules.get(id)).filter(Boolean);
+    }
+    function beginDescriptionEdit(module) {
+      hideEffectPopover();
+      module.el.classList.add("desc-editing");
+      const input = module.el.querySelector(".desc-input");
+      input.value = module.customDescription || "";
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+
+    function confirmDescriptionEdit(module) {
+      if (!module.el.classList.contains("desc-editing")) return;
+      const input = module.el.querySelector(".desc-input");
+      module.customDescription = input.value.trim();
+      module.el.classList.remove("desc-editing");
+      renderDescription(module);
+      fitModuleToDescription(module);
+      refreshOpenEditorDescriptionOnly(module);
+    }
+
+    function cancelDescriptionEdit(module) {
+      module.el.classList.remove("desc-editing");
+      renderDescription(module);
+      refreshOpenEditorDescriptionOnly(module);
+    }
+
+    function renderDescription(module) {
+      const text = module.el.querySelector(".desc-text");
+      const input = module.el.querySelector(".desc-input");
+      if (!text || !input) return;
+      text.textContent = module.customDescription || "";
+      text.title = module.customDescription ? `单击修改描述：${module.customDescription}` : "单击输入描述";
+      input.value = module.customDescription || "";
+      refreshOpenEditorDescriptionOnly(module);
+    }
+
+    function fitModuleToDescription(module) {
+      if (!module.customDescription) return;
+      requestAnimationFrame(() => {
+        if (!state.modules.has(module.id)) return;
+        const text = module.el.querySelector(".desc-text");
+        if (!text) return;
+        const style = getComputedStyle(text);
+        const canvas = fitModuleToDescription.canvas || (fitModuleToDescription.canvas = document.createElement("canvas"));
+        const context = canvas.getContext("2d");
+        context.font = style.font;
+        const requiredTextWidth = Math.ceil(context.measureText(module.customDescription).width) + 18;
+        const currentTextWidth = text.clientWidth || 0;
+        if (requiredTextWidth <= currentTextWidth) return;
+        const limits = getSizeLimits(module.type);
+        const extraWidth = requiredTextWidth - currentTextWidth;
+        const nextWidth = clamp(module.width + extraWidth, limits.min, limits.max);
+        if (nextWidth <= module.width) return;
+        module.width = nextWidth;
+        module.height = module.width * (104 / 118);
+        const space = spaces[module.type];
+        module.x = clamp(module.x, 0, Math.max(0, space.clientWidth - module.width));
+        module.y = Math.max(0, module.y);
+        applyModuleGeometry(module);
+        draw();
+      });
+    }
+    function refreshOpenEditorDescriptionOnly(module) {
+      if (state.editorId !== module.id || configPanel.hidden) return;
+      const field = configBody.querySelector('[data-config-key="customDescription"]');
+      if (field && document.activeElement !== field) field.value = module.customDescription || "";
+    }
+    function beginIdEdit(module, selectAll = false) {
+      hideEffectPopover();
+      module.el.classList.add("editing");
+      const input = module.el.querySelector(".id-input");
+      input.value = module.displayId;
+      input.focus();
+      selectAll ? input.select() : input.setSelectionRange(input.value.length, input.value.length);
+      updateIdPlacement(module);
+    }
+
+    function confirmIdEdit(module, manual = false) {
+      if (!module.el.classList.contains("editing")) return;
+      const input = module.el.querySelector(".id-input");
+      const nextId = input.value.trim();
+      if (!nextId) {
+        input.focus();
+        return showToast("请输入数字ID");
+      }
+      setDisplayId(module, nextId, manual && nextId !== module.displayId);
+      module.el.classList.remove("editing");
+      updateIdPlacement(module);
+      if (nextType(module.type)) showEffectPopover(module.id);
+    }
+
+    function cancelIdEdit(module) {
+      module.el.classList.remove("editing");
+      renderModuleId(module);
+      updateIdPlacement(module);
+    }
+
+    function setDisplayId(module, displayId, manual) {
+      module.displayId = displayId;
+      module.config[getConfigIdKey(module.type)] = displayId;
+      module.manualId = manual || module.manualId;
+      renderModuleId(module);
+      updateChildIds(module);
+      updateConfigWarning(module);
+      refreshOpenEditor();
+      draw();
+    }
+
+    function renderModuleId(module) {
+      const text = module.el.querySelector(".id-text");
+      const input = module.el.querySelector(".id-input");
+      text.textContent = module.displayId;
+      text.title = `单击修改ID：${module.displayId}`;
+      input.value = module.displayId;
+      updateIdPlacement(module);
+      refreshOpenEditorRelationOnly();
+    }
+
+    function updateIdPlacement(module) {
+      requestAnimationFrame(() => {
+        if (!state.modules.has(module.id)) return;
+        module.el.querySelector(".id-wrap")?.classList.add("outside");
+      });
+    }
+
+    function makeDefaultDisplayId(type, parentId) {
+      const parent = state.modules.get(parentId);
+      if (!parent) return String(state.counts[type]);
+      return parent.displayId + String(countChildren(parent.id, type) + 1).padStart(2, "0");
+    }
+
+    function countChildren(parentId, type) {
+      return state.links.filter(link => {
+        const child = state.modules.get(link.toId);
+        return link.fromId === parentId && child?.type === type;
+      }).length;
+    }
+
+    function updateAutoIdFromParent(child, parent) {
+      if (child.manualId) return;
+      if (child.parentId && child.parentId !== parent.id) return;
+      const siblings = state.links
+        .filter(link => link.fromId === parent.id)
+        .map(link => state.modules.get(link.toId))
+        .filter(item => item && item.type === child.type);
+      const index = Math.max(1, siblings.indexOf(child) + 1);
+      child.displayId = parent.displayId + String(index).padStart(2, "0");
+      renderModuleId(child);
+      updateChildIds(child);
+    }
+
+    function updateChildIds(parent) {
+      state.links.forEach(link => {
+        if (link.fromId !== parent.id) return;
+        const child = state.modules.get(link.toId);
+        if (child) updateAutoIdFromParent(child, parent);
+      });
+    }
+
+    function nextType(type) {
+      const index = types.indexOf(type);
+      return types[index + 1] || null;
+    }
+
+    function canConnect(fromType, toType) {
+      return nextType(fromType) === toType;
+    }
+
+    function tryCreateLink(fromId, toId) {
+      if (fromId === toId) return showToast("不能关联自身方块");
+      const from = state.modules.get(fromId);
+      const to = state.modules.get(toId);
+      if (!from || !to) return;
+      if (from.type === to.type) return showToast("不能关联同一区域方块");
+      if (!canConnect(from.type, to.type)) {
+        return showToast("连接顺序为：技能 → 效果 → BUFF，BUFF 不再关联技能");
+      }
+      const existing = findLink(fromId, toId);
+      if (existing) {
+        removeLink(existing);
+        showToast("已取消关联");
+      } else {
+        addLink(fromId, toId);
+      }
+      draw();
+    }
+
+    function addLink(fromId, toId) {
+      if (!findLink(fromId, toId)) {
+        const from = state.modules.get(fromId);
+        const to = state.modules.get(toId);
+        const hasNamingParent = Boolean(to?.parentId) || state.links.some(link => link.toId === toId);
+        state.links.push({ fromId, toId, id: `link-${++state.linkSeq}` });
+        if (from && to) {
+          if (!hasNamingParent) to.parentId = from.id;
+          if (nextType(from.type) === to.type && !from.generatedEffects.includes(to.id)) {
+            from.generatedEffects.push(to.id);
+          }
+          if (!hasNamingParent) updateAutoIdFromParent(to, from);
+          refreshOpenEditor();
+        }
+      }
+    }
+
+    function findLink(a, b) {
+      return state.links.find(link => link.fromId === a && link.toId === b);
+    }
+
+    function removeLink(link) {
+      state.links = state.links.filter(item => item !== link);
+      state.modules.forEach(module => {
+        module.generatedEffects = module.generatedEffects.filter(id => state.links.some(item => item.fromId === module.id && item.toId === id));
+      });
+      refreshOpenEditor();
+    }
+
+    function removeModule(id) {
+      const module = state.modules.get(id);
+      if (!module) return;
+      state.links = state.links.filter(link => link.fromId !== id && link.toId !== id);
+      module.el.remove();
+      state.modules.delete(id);
+      state.modules.forEach(item => {
+        item.generatedEffects = item.generatedEffects.filter(childId => childId !== id);
+      });
+      if (state.selectedId === id) selectModule(null);
+      if (state.activeSkillId === id) hideEffectPopover();
+      if (state.openMenuId === id) state.openMenuId = null;
+      if (state.editorId === id) closeEditor();
+      updateAllConfigWarnings();
+      refreshOpenEditor();
+    }
+
+    function deleteModuleTree(id) {
+      const ids = collectDescendants(id);
+      ids.forEach(removeModule);
+      closeActionMenu();
+      draw();
+      showToast("已删除关联方块");
+    }
+
+    function deleteSelectedModules() {
+      const roots = [...state.selectedIds].filter(id => ![...state.selectedIds].some(otherId => otherId !== id && isDescendantOf(id, otherId)));
+      const ids = new Set();
+      roots.forEach(rootId => collectDescendants(rootId).forEach(id => ids.add(id)));
+      [...ids].forEach(removeModule);
+      closeActionMenu();
+      draw();
+      showToast("已删除选中方块");
+    }
+
+    function isDescendantOf(id, ancestorId) {
+      const visit = parentId => state.links.some(link => link.fromId === parentId && (link.toId === id || visit(link.toId)));
+      return visit(ancestorId);
+    }
+
+    function applyCloneBranch(module) {
+      const rawCount = window.prompt("请填写新增分身数量：", "1");
+      if (rawCount === null) return;
+      const count = Number(String(rawCount).replace(/\D/g, ""));
+      if (!Number.isInteger(count) || count <= 0) return showToast("请输入有效的分身数量");
+      const originals = collectCloneOriginals(module.id);
+      if (!originals.length) return;
+      const clonesByIndex = [];
+      for (let cloneIndex = 1; cloneIndex <= count; cloneIndex += 1) {
+        const map = new Map();
+        originals.forEach(original => {
+          const parentClone = original.id === module.id ? null : map.get(getPrimaryParentId(original.id, originals));
+          const parentOriginal = original.id === module.id ? null : state.modules.get(getPrimaryParentId(original.id, originals));
+          const nextId = ensureUniqueDisplayId(original.type, original.id === module.id
+            ? incrementNumericId(module.displayId, cloneIndex)
+            : deriveCloneChildId(original, parentOriginal, parentClone, cloneIndex));
+          const clone = createModule(original.type, {
+            displayId: nextId,
+            manualId: true,
+            parentId: parentClone?.id || null,
+            customDescription: original.customDescription
+          });
+          clone.config = cloneConfigForClone(original, nextId);
+          clone.width = original.width;
+          clone.height = original.height;
+          clone.x = original.x + 34 * cloneIndex;
+          clone.y = original.y + 34 * cloneIndex;
+          clone.locked = original.locked;
+          clone.generatedEffects = [];
+          applyModuleGeometry(clone);
+          renderModuleId(clone);
+          renderDescription(clone);
+          updateConfigWarning(clone);
+          if (clone.locked) setLocked(clone, true);
+          map.set(original.id, clone);
+        });
+        state.links
+          .filter(link => map.has(link.fromId) && map.has(link.toId))
+          .forEach(link => addLink(map.get(link.fromId).id, map.get(link.toId).id));
+        clonesByIndex.push(map);
+      }
+      applyCloneLevels(originals, clonesByIndex);
+      selectModule(clonesByIndex[clonesByIndex.length - 1].get(module.id)?.id || module.id);
+      refreshOpenEditor();
+      draw();
+      showToast(`已创建 ${count} 个分身`);
+    }
+
+    function collectCloneOriginals(rootId) {
+      const visited = new Set();
+      const ordered = [];
+      const visit = id => {
+        if (visited.has(id)) return;
+        const module = state.modules.get(id);
+        if (!module) return;
+        visited.add(id);
+        ordered.push(module);
+        state.links
+          .filter(link => link.fromId === id)
+          .map(link => state.modules.get(link.toId))
+          .filter(Boolean)
+          .sort((a, b) => sortModulesByDisplayId(a, b))
+          .forEach(child => visit(child.id));
+      };
+      visit(rootId);
+      return ordered;
+    }
+
+    function getPrimaryParentId(childId, originals) {
+      const originalIds = new Set(originals.map(item => item.id));
+      return state.links.find(link => link.toId === childId && originalIds.has(link.fromId))?.fromId || null;
+    }
+
+    function cloneConfigForClone(original, displayId) {
+      const config = JSON.parse(JSON.stringify(original.config || {}));
+      config[getConfigIdKey(original.type)] = displayId;
+      return config;
+    }
+
+    function incrementNumericId(displayId, amount) {
+      const text = String(displayId || "");
+      const match = text.match(/\d+$/);
+      if (!match) return `${text}${amount}`;
+      const value = String(Number(match[0]) + amount).padStart(match[0].length, "0");
+      return text.slice(0, match.index) + value;
+    }
+
+    function ensureUniqueDisplayId(type, displayId) {
+      let nextId = String(displayId || "");
+      while ([...state.modules.values()].some(item => item.type === type && item.displayId === nextId)) {
+        nextId = incrementNumericId(nextId, 1);
+      }
+      return nextId;
+    }
+    function deriveCloneChildId(original, parentOriginal, parentClone, cloneIndex) {
+      if (parentOriginal && parentClone && String(original.displayId).startsWith(String(parentOriginal.displayId))) {
+        return String(parentClone.displayId) + String(original.displayId).slice(String(parentOriginal.displayId).length);
+      }
+      return incrementNumericId(original.displayId, cloneIndex);
+    }
+
+    function applyCloneLevels(originals, clonesByIndex) {
+      originals.forEach(original => {
+        const members = [original].concat(clonesByIndex.map(map => map.get(original.id)).filter(Boolean));
+        const base = stripLevelSuffix(original.customDescription || "");
+        members
+          .sort((a, b) => sortModulesByDisplayId(a, b))
+          .forEach((item, index) => {
+            item.customDescription = `${base}${index + 1}级`;
+            renderDescription(item);
+            fitModuleToDescription(item);
+          });
+      });
+    }
+
+    function stripLevelSuffix(value) {
+      return String(value || "").replace(/\d+级$/, "");
+    }
+    function collectDescendants(rootId) {
+      const result = new Set();
+      const visit = id => {
+        if (result.has(id)) return;
+        result.add(id);
+        state.links.filter(link => link.fromId === id).forEach(link => visit(link.toId));
+      };
+      visit(rootId);
+      return [...result].reverse();
+    }
+
+    function resetBoard() {
+      closeActionMenu();
+      hideEffectPopover();
+      state.modules.forEach(module => module.el.remove());
+      state.modules.clear();
+      state.links = [];
+      state.counts = { skill: 0, effect: 0, buff: 0 };
+      state.selectedId = null;
+      state.activeSkillId = null;
+      state.drag = null;
+      state.move = null;
+      state.resize = null;
+      closeEditor();
+      draw();
+      showToast("已重置");
+    }
+
+    function setLocked(module, locked) {
+      module.locked = locked;
+      module.el.classList.toggle("locked", locked);
+      const action = module.el.querySelector(".corner-action");
+      const lockButton = module.el.querySelector('[data-action="lock"]');
+      action.textContent = locked ? "🔒" : "⋯";
+      action.setAttribute("aria-label", locked ? "解锁方块" : "方块选项");
+      if (lockButton) lockButton.textContent = locked ? "解锁" : "锁定";
+      if (locked) {
+        state.move = null;
+        state.resize = null;
+      }
+    }
+
+    function toggleActionMenu(id) {
+      state.openMenuId === id ? closeActionMenu() : openActionMenu(id);
+    }
+
+    function openActionMenu(id) {
+      closeActionMenu();
+      state.openMenuId = id;
+      state.modules.get(id)?.el.classList.add("menu-open");
+    }
+
+    function closeActionMenu() {
+      if (!state.openMenuId) return;
+      state.modules.get(state.openMenuId)?.el.classList.remove("menu-open");
+      state.openMenuId = null;
+    }
+
+    function removeLinksAtPort(moduleId, side) {
+      const before = state.links.length;
+      state.links = state.links.filter(link => {
+        const from = state.modules.get(link.fromId);
+        const to = state.modules.get(link.toId);
+        if (!from || !to) return false;
+        if (from.locked || to.locked) return true;
+        if (link.fromId === moduleId && anchorSide(from.el, to.el) === side) return false;
+        if (link.toId === moduleId && anchorSide(to.el, from.el) === side) return false;
+        return true;
+      });
+      if (before !== state.links.length) {
+        state.modules.forEach(module => {
+          module.generatedEffects = module.generatedEffects.filter(id => state.links.some(item => item.fromId === module.id && item.toId === id));
+        });
+        refreshOpenEditor();
+        showToast("已取消该端点的所有连线");
+      }
+    }
+
+    function draw() {
+      const defs = layer.querySelector("defs");
+      layer.replaceChildren(defs);
+      const routes = buildLinkRoutes();
+      state.links.forEach(link => drawLink(link, routes.get(link.id)));
+      if (state.drag) drawDragLine();
+      if (state.selection?.active) drawSelectionRect();
+    }
+
+    function drawLink(link, route = {}) {
+      const from = state.modules.get(link.fromId);
+      const to = state.modules.get(link.toId);
+      if (!from || !to || isHiddenByCollapse(from) || isHiddenByCollapse(to) || from.collapsed || to.collapsed) return;
+      const fromPoint = anchorFor(from.el, to.el);
+      const toPoint = anchorFor(to.el, from.el);
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", curvePath(fromPoint, toPoint, route));
+      path.setAttribute("class", `relation-line ${from.type}`);
+      path.dataset.linkId = link.id;
+      path.setAttribute("marker-end", from.type === "skill" ? "url(#arrowSkill)" : from.type === "effect" ? "url(#arrowEffect)" : "url(#arrowBuff)");
+      layer.appendChild(path);
+    }
+
+    function buildLinkRoutes() {
+      const routes = new Map();
+      const bySource = new Map();
+      state.links.forEach(link => {
+        const from = state.modules.get(link.fromId);
+        const to = state.modules.get(link.toId);
+        if (!from || !to || isHiddenByCollapse(from) || isHiddenByCollapse(to) || from.collapsed || to.collapsed) return;
+        if (!bySource.has(link.fromId)) bySource.set(link.fromId, []);
+        bySource.get(link.fromId).push(link);
+      });
+      bySource.forEach(links => {
+        const ordered = links.slice().sort((a, b) => linkTargetRank(a) - linkTargetRank(b));
+        const fanOut = ordered.length;
+        ordered.forEach((link, index) => {
+          const from = state.modules.get(link.fromId);
+          const to = state.modules.get(link.toId);
+          const fromPoint = anchorFor(from.el, to.el);
+          const toPoint = anchorFor(to.el, from.el);
+          const lane = fanOut > 1 ? index - (fanOut - 1) / 2 : 0;
+          const obstruction = linkObstructionOffset(link, fromPoint, toPoint);
+          const spread = lane * 28;
+          const bend = obstruction || spread;
+          routes.set(link.id, {
+            bend,
+            fanOut,
+            lane,
+            avoidStraight: Boolean(obstruction)
+          });
+        });
+      });
+      return routes;
+    }
+
+    function linkTargetRank(link) {
+      const target = state.modules.get(link.toId);
+      if (!target) return 0;
+      return target.y * 10000 + target.x;
+    }
+
+    function linkObstructionOffset(link, fromPoint, toPoint) {
+      const midY = (fromPoint.y + toPoint.y) / 2;
+      const blockers = [...state.modules.values()].filter(module => {
+        if (module.id === link.fromId || module.id === link.toId) return false;
+        const rect = module.el.getBoundingClientRect();
+        return segmentIntersectsRect(fromPoint, toPoint, rect);
+      });
+      if (!blockers.length) return 0;
+      const nearest = blockers.slice().sort((a, b) => {
+        const ar = a.el.getBoundingClientRect();
+        const br = b.el.getBoundingClientRect();
+        return Math.abs((ar.top + ar.bottom) / 2 - midY) - Math.abs((br.top + br.bottom) / 2 - midY);
+      })[0].el.getBoundingClientRect();
+      const topClearance = Math.max(0, midY - nearest.top);
+      const bottomClearance = Math.max(0, nearest.bottom - midY);
+      return topClearance >= bottomClearance ? -46 : 46;
+    }
+
+    function segmentIntersectsRect(a, b, rect) {
+      const padded = {
+        left: rect.left - 8,
+        right: rect.right + 8,
+        top: rect.top - 8,
+        bottom: rect.bottom + 8
+      };
+      if ((a.x < padded.left && b.x < padded.left) || (a.x > padded.right && b.x > padded.right) || (a.y < padded.top && b.y < padded.top) || (a.y > padded.bottom && b.y > padded.bottom)) return false;
+      if (pointInRect(a, padded) || pointInRect(b, padded)) return true;
+      const corners = [
+        { x: padded.left, y: padded.top },
+        { x: padded.right, y: padded.top },
+        { x: padded.right, y: padded.bottom },
+        { x: padded.left, y: padded.bottom }
+      ];
+      return corners.some((corner, index) => segmentsIntersect(a, b, corner, corners[(index + 1) % corners.length]));
+    }
+
+    function pointInRect(point, rect) {
+      return point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom;
+    }
+
+    function drawDragLine() {
+      const from = state.modules.get(state.drag.fromId);
+      if (!from) return;
+      const point = portPoint(from.el, state.drag.side);
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", curvePath(point, state.drag.pointer, { bend: 0 }));
+      path.setAttribute("class", "drag-line");
+      layer.appendChild(path);
+    }
+
+    function drawCutLine() {
+      if (!state.cut?.active || state.cut.points.length < 2) return;
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", state.cut.points.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" "));
+      path.setAttribute("class", "cut-line");
+      layer.appendChild(path);
+    }
+
+    function drawSelectionRect() {
+      const box = selectionBox();
+      if (!box) return;
+      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rect.setAttribute("x", box.left);
+      rect.setAttribute("y", box.top);
+      rect.setAttribute("width", box.width);
+      rect.setAttribute("height", box.height);
+      rect.setAttribute("class", "selection-rect");
+      layer.appendChild(rect);
+    }
+
+    function startSelection() {
+      if (!state.selection) return;
+      clearNativeSelection();
+      selectModule(null);
+      hideEffectPopover();
+      state.selection.active = true;
+      app.classList.add("selecting");
+      selectModulesInSelection();
+      draw();
+    }
+
+    function extendSelection(event) {
+      state.selection.current = { x: event.clientX, y: event.clientY };
+      selectModulesInSelection();
+      draw();
+    }
+
+    function finishSelection() {
+      clearTimeout(state.selection?.timer);
+      const selection = state.selection;
+      const wasActive = selection?.active;
+      if (wasActive) selectModulesInSelection();
+      clearNativeSelection();
+      if (selection?.space?.hasPointerCapture?.(selection.pointerId)) {
+        selection.space.releasePointerCapture(selection.pointerId);
+      }
+      state.selection = null;
+      app.classList.remove("selecting");
+      if (wasActive) {
+        state.suppressCanvasClick = true;
+        draw();
+      }
+    }
+
+    function clearNativeSelection() {
+      window.getSelection?.()?.removeAllRanges();
+    }
+
+    function selectModulesInSelection() {
+      const box = selectionBox();
+      if (!box) return;
+      const ids = [];
+      state.modules.forEach(module => {
+        if (rectsIntersect(box, module.el.getBoundingClientRect())) ids.push(module.id);
+      });
+      selectModules(ids);
+    }
+
+    function selectionBox() {
+      if (!state.selection?.active) return null;
+      const { start, current } = state.selection;
+      const left = Math.min(start.x, current.x);
+      const top = Math.min(start.y, current.y);
+      const right = Math.max(start.x, current.x);
+      const bottom = Math.max(start.y, current.y);
+      return { left, top, right, bottom, width: right - left, height: bottom - top };
+    }
+
+    function rectsIntersect(a, b) {
+      return a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top;
+    }
+    function anchorFor(sourceEl, targetEl) {
+      return portPoint(sourceEl, anchorSide(sourceEl, targetEl));
+    }
+
+    function anchorSide(sourceEl, targetEl) {
+      const source = sourceEl.getBoundingClientRect();
+      const target = targetEl.getBoundingClientRect();
+      return source.left < target.left ? "right" : "left";
+    }
+
+    function portPoint(el, side) {
+      const rect = el.getBoundingClientRect();
+      return {
+        x: side === "left" ? rect.left : rect.right,
+        y: rect.top + rect.height / 2
+      };
+    }
+
+    function curvePath(a, b, route = {}) {
+      const distance = Math.max(80, Math.abs(b.x - a.x) * 0.48);
+      const c1x = a.x + (b.x >= a.x ? distance : -distance);
+      const c2x = b.x - (b.x >= a.x ? distance : -distance);
+      const bend = Number(route.bend || 0);
+      if (!bend) return `M ${a.x} ${a.y} C ${c1x} ${a.y}, ${c2x} ${b.y}, ${b.x} ${b.y}`;
+      const sameRow = Math.abs(a.y - b.y) < 12;
+      const c1y = sameRow ? a.y + bend : a.y + bend * 0.58;
+      const c2y = sameRow ? b.y + bend : b.y + bend * 0.58;
+      return `M ${a.x} ${a.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${b.x} ${b.y}`;
+    }
+
+    function startCut(event) {
+      if (!state.cut) return;
+      selectModule(null);
+      hideEffectPopover();
+      state.cut.active = true;
+      state.cut.points = [{ x: event.clientX, y: event.clientY }];
+      app.classList.add("cutting");
+      draw();
+    }
+
+    function extendCut(event) {
+      const last = state.cut.points[state.cut.points.length - 1];
+      const next = { x: event.clientX, y: event.clientY };
+      if (Math.abs(next.x - last.x) + Math.abs(next.y - last.y) < 4) return;
+      state.cut.points.push(next);
+      cutLinksBetween(last, next);
+      draw();
+    }
+
+    function finishCut() {
+      clearTimeout(state.cut?.timer);
+      const wasActive = state.cut?.active;
+      state.cut = null;
+      app.classList.remove("cutting");
+      if (wasActive) draw();
+    }
+
+    function cutLinksBetween(a, b) {
+      const removed = [];
+      state.links.forEach(link => {
+        if (linkIntersectsSegment(link, a, b)) removed.push(link);
+      });
+      if (!removed.length) return;
+      state.links = state.links.filter(link => !removed.includes(link));
+    }
+
+    function linkIntersectsSegment(link, a, b) {
+      const from = state.modules.get(link.fromId);
+      const to = state.modules.get(link.toId);
+      if (!from || !to) return false;
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", curvePath(anchorFor(from.el, to.el), anchorFor(to.el, from.el)));
+      layer.appendChild(path);
+      const length = path.getTotalLength();
+      let previous = path.getPointAtLength(0);
+      for (let i = 8; i <= length; i += 8) {
+        const current = path.getPointAtLength(i);
+        if (segmentsIntersect(a, b, previous, current)) {
+          path.remove();
+          return true;
+        }
+        previous = current;
+      }
+      path.remove();
+      return false;
+    }
+
+    function segmentsIntersect(a, b, c, d) {
+      const direction = (p, q, r) => (r.x - p.x) * (q.y - p.y) - (q.x - p.x) * (r.y - p.y);
+      const d1 = direction(c, d, a);
+      const d2 = direction(c, d, b);
+      const d3 = direction(a, b, c);
+      const d4 = direction(a, b, d);
+      return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    }
+
+
+    function getConfigIdKey(type) {
+      return type === "skill" ? "skillId" : type === "effect" ? "effectId" : "buffId";
+    }
+
+    function createDefaultConfig(type, displayId) {
+      if (type === "skill") {
+        return {
+          skillId: displayId,
+          skillName: "",
+          skillType: "",
+          targetCamp: "",
+          targetCount: "0",
+          targetType: "",
+          priorityKey: "",
+          priorityOrder: "",
+          initialCooldown: "",
+          cooldown: "",
+          actionSeq: "",
+          effectType1: "",
+          effectType2: ""
+        };
+      }
+      if (type === "effect") {
+        return {
+          effectId: displayId,
+          targetCamp: "",
+          targetCount: "0",
+          targetType: "",
+          priorityKey: "",
+          priorityOrder: "",
+          initialCooldown: "",
+          cooldown: "",
+          actionSeq: "",
+          effectType1: "",
+          effectType2: ""
+        };
+      }
+      return {
+        buffId: displayId,
+        buffDescId: "",
+        buffTags: "",
+        startEffect: "",
+        buffParam: "",
+        triggerEffect: "",
+        startCondition: "",
+        triggerCondition: "",
+        duration: "",
+        maxStack: ""
+      };
+    }
+
+    const targetTypes = ["自己", "反弹", "携带者", "全体", "除自己外", "前排单体", "相邻单位", "前排", "前中排", "后排", "中后排", "对位整列", "人数最多列"];
+    const priorityKeys = ["攻击力", "血量百分比", "有指定tag的buff", "速度"];
+    const priorityOrders = ["最高", "最低"];
+
+    function openEditor(id) {
+      const module = state.modules.get(id);
+      if (!module) return;
+      state.editorId = id;
+      selectModule(id);
+      closeActionMenu();
+      hideEffectPopover();
+      renderEditor(module);
+      configPanel.hidden = false;
+    }
+
+    function closeEditor() {
+      state.editorId = null;
+      if (configPanel) configPanel.hidden = true;
+    }
+
+    function refreshOpenEditor() {
+      const module = state.modules.get(state.editorId);
+      if (module && !configPanel.hidden) renderEditor(module);
+    }
+
+    function refreshOpenEditorRelationOnly() {
+      const module = state.modules.get(state.editorId);
+      if (!module || configPanel.hidden) return;
+      const relation = configBody.querySelector("[data-relation-list]");
+      if (relation && document.activeElement !== relation) {
+        relation.value = getLinkedDisplayIds(module, relation.dataset.relationList).join("|");
+      }
+      const idInput = configBody.querySelector(`[data-config-key="${getConfigIdKey(module.type)}"]`);
+      if (idInput && document.activeElement !== idInput) idInput.value = module.displayId;
+    }
+
+    function renderEditor(module) {
+      const title = module.type === "skill" ? "技能配置" : module.type === "effect" ? "效果配置" : "BUFF配置";
+      configTitle.textContent = `${title}：${module.displayId}`;
+      configBody.innerHTML = module.type === "skill" ? skillFields(module) : module.type === "effect" ? effectFields(module) : buffFields(module);
+      bindEditorFields(module);
+      updateConfigWarning(module);
+    }
+
+    function inputField(label, key, value, options = {}) {
+      const attrs = [
+        `data-config-key="${key}"`,
+        options.numeric ? 'inputmode="numeric"' : "",
+        options.readonly ? "readonly" : "",
+        options.placeholder ? `placeholder="${options.placeholder}"` : ""
+      ].filter(Boolean).join(" ");
+      return `<div class="config-field ${options.wide ? "wide" : ""}"><label>${label}</label><input type="text" value="${escapeAttr(value || "")}" ${attrs}></div>`;
+    }
+
+    function selectField(label, key, value, list) {
+      const options = [`<option value="" ${value ? "" : "selected"}>请选择</option>`].concat(list.map(item => `<option value="${escapeAttr(item)}" ${item === value ? "selected" : ""}>${item}</option>`)).join("");
+      return `<div class="config-field"><label>${label}</label><select data-config-key="${key}">${options}</select></div>`;
+    }
+
+    function priorityField(module) {
+      return `<div class="config-field wide"><label>目标优先级</label><div class="priority-pair">${selectMarkup("priorityKey", module.config.priorityKey, priorityKeys)}${selectMarkup("priorityOrder", module.config.priorityOrder, priorityOrders)}</div></div>`;
+    }
+
+    function effectTypeField(module) {
+      return `<div class="config-field wide"><label>效果类型</label><div class="priority-pair">${selectMarkup("effectType1", module.config.effectType1, effectTypeOptions)}${selectMarkup("effectType2", module.config.effectType2, effectTypeOptions)}</div></div>`;
+    }
+
+    function promptField(label, key, value) {
+      return `<div class="config-field wide"><label>${label}</label><div class="prompt-pair"><input type="text" data-config-key="${key}" value="${escapeAttr(value || "")}" readonly><button type="button" data-prompt-key="${key}">编辑</button></div></div>`;
+    }
+
+    function selectMarkup(key, value, list) {
+      const options = [`<option value="" ${value ? "" : "selected"}>请选择</option>`].concat(list.map(item => `<option value="${escapeAttr(item)}" ${item === value ? "selected" : ""}>${item}</option>`)).join("");
+      return `<select data-config-key="${key}">${options}</select>`;
+    }
+
+    function skillFields(module) {
+      return [
+        inputField("自定义描述", "customDescription", module.customDescription, { placeholder: "可为空" }),
+        inputField("技能id", "skillId", module.displayId, { numeric: true }),
+        inputField("技能名称", "skillName", module.config.skillName, { placeholder: "可为空" }),
+        selectField("技能类型", "skillType", module.config.skillType, ["普攻", "主动", "被动", "使魔", "法阵", "艳姿"]),
+        selectField("目标阵营", "targetCamp", module.config.targetCamp, ["我方", "敌方"]),
+        inputField("目标数量", "targetCount", module.config.targetCount, { numeric: true }),
+        selectField("目标类型", "targetType", module.config.targetType, targetTypes),
+        priorityField(module),
+        inputField("初始冷却时间", "initialCooldown", module.config.initialCooldown, { numeric: true }),
+        inputField("冷却时间", "cooldown", module.config.cooldown, { numeric: true }),
+        inputField("动作序号", "actionSeq", module.config.actionSeq, { numeric: true }),
+        effectTypeField(module),
+        relationField("效果列表", module, "effect")
+      ].join("");
+    }
+
+    function effectFields(module) {
+      return [
+        inputField("自定义描述", "customDescription", module.customDescription, { placeholder: "可为空" }),
+        inputField("效果id", "effectId", module.displayId, { numeric: true }),
+        selectField("目标阵营", "targetCamp", module.config.targetCamp, ["我方", "敌方"]),
+        inputField("目标数量", "targetCount", module.config.targetCount, { numeric: true }),
+        selectField("目标类型", "targetType", module.config.targetType, targetTypes),
+        priorityField(module),
+        relationField("buff列表", module, "buff")
+      ].join("");
+    }
+
+    function buffFields(module) {
+      return [
+        inputField("自定义描述", "customDescription", module.customDescription, { placeholder: "可为空" }),
+        inputField("Buffid", "buffId", module.displayId, { numeric: true }),
+        inputField("buff描述id", "buffDescId", module.config.buffDescId, { numeric: true }),
+        inputField("buff标签", "buffTags", module.config.buffTags, { wide: true, placeholder: "用 | 分割" }),
+        selectField("buff开始效果", "startEffect", module.config.startEffect, ["物理攻击", "魔法攻击"]),
+        selectField("buff参数", "buffParam", module.config.buffParam, ["攻击者攻击力", "攻击者血上限"]),
+        promptField("触发效果", "triggerEffect", module.config.triggerEffect),
+        promptField("开始生效条件", "startCondition", module.config.startCondition),
+        promptField("触发条件", "triggerCondition", module.config.triggerCondition),
+        inputField("持续回合数", "duration", module.config.duration, { numeric: true }),
+        inputField("最大叠加数量", "maxStack", module.config.maxStack, { numeric: true })
+      ].join("");
+    }
+
+    function relationField(label, module, childType) {
+      return `<div class="config-field wide"><label>${label}</label><div class="relation-pair"><input type="text" data-relation-list="${childType}" value="${escapeAttr(getLinkedDisplayIds(module, childType).join("|"))}" placeholder="多个 ID 用 | 或 , 分割"><button type="button" data-add-relation="${childType}" aria-label="新增${labels[childType]}">+</button></div></div>`;
+    }
+
+    function bindEditorFields(module) {
+      configBody.querySelectorAll("[data-config-key]").forEach(input => {
+        input.addEventListener("input", event => updateConfigField(module, event.target));
+        input.addEventListener("change", event => updateConfigField(module, event.target));
+      });
+      configBody.querySelectorAll("[data-relation-list]").forEach(input => {
+        input.addEventListener("change", event => syncRelationInput(module, event.target.dataset.relationList, event.target.value));
+        input.addEventListener("blur", event => syncRelationInput(module, event.target.dataset.relationList, event.target.value));
+      });
+      configBody.querySelectorAll("[data-add-relation]").forEach(button => {
+        button.addEventListener("click", () => addRelatedModule(module, button.dataset.addRelation));
+      });
+      configBody.querySelectorAll("[data-prompt-key]").forEach(button => {
+        button.addEventListener("click", () => {
+          const key = button.dataset.promptKey;
+          const next = window.prompt(button.closest(".config-field").querySelector("label").textContent, module.config[key] || "");
+          if (next === null) return;
+          module.config[key] = next;
+          refreshOpenEditor();
+          updateConfigWarning(module);
+        });
+      });
+    }
+
+    function updateConfigField(module, field) {
+      const key = field.dataset.configKey;
+      let value = field.value;
+      if (field.inputMode === "numeric" || ["targetCount", "duration", "maxStack", "buffDescId", "initialCooldown", "cooldown", "actionSeq"].includes(key)) {
+        value = value.replace(/\D/g, "");
+        if (key === "targetCount") value = String(clamp(Number(value || 0), 0, 6));
+        field.value = value;
+      }
+      if (key === "customDescription") {
+        module.customDescription = value.trim();
+        renderDescription(module);
+      } else if (key === getConfigIdKey(module.type)) {
+        if (!value) return;
+        module.displayId = value;
+        module.config[key] = value;
+        module.manualId = true;
+        renderModuleId(module);
+        updateChildIds(module);
+        configTitle.textContent = `${module.type === "skill" ? "技能配置" : module.type === "effect" ? "效果配置" : "BUFF配置"}：${module.displayId}`;
+        draw();
+      } else {
+        module.config[key] = value;
+      }
+      updateConfigWarning(module);
+    }
+
+    function getLinkedDisplayIds(module, childType) {
+      return state.links
+        .filter(link => link.fromId === module.id)
+        .map(link => state.modules.get(link.toId))
+        .filter(child => child && child.type === childType)
+        .map(child => child.displayId);
+    }
+
+    function syncRelationInput(module, childType, value) {
+      if (module.locked) return refreshOpenEditorRelationOnly();
+      const ids = value.split(/[|｜,，]/).map(item => item.trim()).filter(Boolean);
+      const keep = new Set(ids);
+      state.links.slice().forEach(link => {
+        const child = state.modules.get(link.toId);
+        if (link.fromId === module.id && child?.type === childType && !keep.has(child.displayId)) {
+          removeLink(link);
+        }
+      });
+      ids.forEach(displayId => {
+        let child = [...state.modules.values()].find(item => item.type === childType && item.displayId === displayId);
+        if (!child) child = createModule(childType, { displayId, manualId: true, parentId: module.id });
+        addLink(module.id, child.id);
+      });
+      module.generatedEffects = state.links.filter(link => link.fromId === module.id).map(link => link.toId);
+      refreshOpenEditorRelationOnly();
+      draw();
+    }
+
+    function addRelatedModule(module, childType) {
+      if (!module || module.locked || nextType(module.type) !== childType) return;
+      const child = createModule(childType, { parentId: module.id });
+      addLink(module.id, child.id);
+      module.generatedEffects = state.links.filter(link => link.fromId === module.id).map(link => link.toId);
+      refreshOpenEditorRelationOnly();
+      updateConfigWarning(child);
+      draw();
+    }
+
+    function updateConfigWarning(module) {
+      if (!module?.el) return;
+      module.el.classList.toggle("needs-config", hasMissingConfig(module));
+    }
+
+    function updateAllConfigWarnings() {
+      state.modules.forEach(updateConfigWarning);
+    }
+
+    function hasMissingConfig(module) {
+      const config = module.config || {};
+      if (module.type === "skill") {
+        return ["skillId", "skillType", "targetCamp", "targetCount", "targetType", "priorityKey", "priorityOrder"].some(key => !String(config[key] ?? "").trim());
+      }
+      if (module.type === "effect") {
+        return ["effectId", "targetCamp", "targetCount", "targetType", "priorityKey", "priorityOrder"].some(key => !String(config[key] ?? "").trim());
+      }
+      return ["buffId", "buffDescId", "buffTags", "startEffect", "buffParam", "triggerEffect", "startCondition", "triggerCondition", "duration", "maxStack"].some(key => !String(config[key] ?? "").trim());
+    }
+
+    function escapeAttr(value) {
+      return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+    }
+
+    function showEffectPopover(parentId) {
+      const parent = state.modules.get(parentId);
+      if (!parent || parent.locked || !nextType(parent.type) || parent.el.classList.contains("editing")) return;
+      parent.generatedEffects = parent.generatedEffects.filter(id => state.modules.has(id));
+      state.activeSkillId = parentId;
+      effectCount.value = parent.generatedEffects.length;
+      effectCount.textContent = parent.generatedEffects.length;
+      popover.setAttribute("aria-label", `${labels[parent.type]}子级数量`);
+      const rect = parent.el.getBoundingClientRect();
+      popover.style.left = `${rect.left + rect.width / 2}px`;
+      popover.style.top = `${rect.bottom + 10}px`;
+      popover.style.transform = "translateX(-50%)";
+      popover.classList.add("show");
+    }
+
+    function hideEffectPopover() {
+      state.activeSkillId = null;
+      popover.classList.remove("show");
+    }
+
+    function changeChildCount(parentId, step) {
+      const parent = state.modules.get(parentId);
+      const childType = parent ? nextType(parent.type) : null;
+      if (!parent || parent.locked || !childType) return;
+      parent.generatedEffects = parent.generatedEffects.filter(id => state.modules.has(id));
+      if (step > 0) {
+        const child = createModule(childType, { parentId: parent.id });
+        parent.generatedEffects.push(child.id);
+        addLink(parent.id, child.id);
+        selectModule(parent.id);
+      } else if (parent.generatedEffects.length > 0) {
+        const childId = parent.generatedEffects.pop();
+        deleteModuleTree(childId);
+        selectModule(parent.id);
+      }
+      showEffectPopover(parentId);
+      draw();
+    }
+
+    const skillExportHeaders = ["ID", "是否启用", "策划用描述", "技能名称", "技能描述", "效果类型", "技能类型", "目标阵营", "目标数量", "目标类型", "目标优先级（废弃）", "目标优先级-新", "目标包含潜行英雄或者忽略嘲讽强制选择目标", "初始冷却时间", "冷却时间", "技能效果", "特殊效果参数", "动作序号", "buff描述", "核心技能模型", "宠物技能参数", "技能图标", "必放"];
+    const effectExportHeaders = ["ID", "是否启用", "策划用描述", "目标阵营", "目标数量", "目标类型", "目标优先级", "目标优先级（新）", "目标包含潜行", "buff列表", "生效条件", "生效概率", "子效果"];
+    const buffExportHeaders = ["ID", "是否启用", "策划用描述", "buff描述id", "buff描述", "buff标签", "buff开始效果", "buff参数", "持续buff参数", "触发效果", "持续回合数", "最大叠加数量", "开始效果生效条件", "开始效果生效概率", "触发条件", "触发生效条件"];
+    const skillTypeExportMap = { "普通": 1, "普攻": 1, "主动": 2, "被动": 3, "法阵": 4, "使魔": 5, "艳姿": 11 };
+    const campExportMap = { "我方": 1, "敌方": -1 };
+    const targetTypeExportMap = {
+      "自己": 1,
+      "反弹": 2,
+      "携带者": 7,
+      "全体": 11,
+      "除自己外": 12,
+      "相邻单位": 15,
+      "前排单体": 21,
+      "前排": 22,
+      "前中排": 23,
+      "后排": 24,
+      "中后排": 25,
+      "对位整列": 26,
+      "人数最多列": 27
+    };
+    const priorityKeyExportMap = { "攻击力": 2, "血量百分比": 3, "有指定tag的buff": 6, "速度": 7 };
+    const priorityOrderExportMap = { "最高": 1, "最低": -1 };
+    const effectTypeOptions = ["物理伤害", "魔法伤害", "直接伤害", "治疗", "复活"];
+    const effectTypeExportMap = { "物理伤害": 1, "魔法伤害": 2, "直接伤害": 3, "治疗": 4, "复活": 5 };
+
+    function exportExcel() {
+      const sheets = [
+        { name: "技能表", rows: [skillExportHeaders].concat(buildSkillExportRows()) },
+        { name: "效果表", rows: [effectExportHeaders].concat(buildEffectExportRows()) },
+        { name: "buff表", rows: [buffExportHeaders].concat(buildBuffExportRows()) }
+      ];
+      const blob = createXlsxBlob(sheets);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `技能导出_${formatExportDate(new Date())}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast("已导出Excel");
+    }
+
+    function buildSkillExportRows() {
+      return [...state.modules.values()]
+        .filter(module => module.type === "skill")
+        .sort(sortModulesByDisplayId)
+        .map(module => {
+          const config = module.config || {};
+          const priority = formatExportPriority(config);
+          return [
+            module.displayId,
+            1,
+            module.customDescription || "",
+            config.skillName || "",
+            "",
+            formatExportEffectType(config),
+            skillTypeExportMap[config.skillType] ?? "",
+            campExportMap[config.targetCamp] ?? "",
+            config.targetCount ?? "",
+            targetTypeExportMap[config.targetType] ?? "",
+            priority === "|" ? "" : priority,
+            "",
+            2,
+            config.initialCooldown ?? "",
+            config.cooldown ?? "",
+            formatExportRelationList(getLinkedDisplayIds(module, "effect")),
+            "",
+            config.actionSeq ?? "",
+            "",
+            formatCoreSkillModel(module),
+            formatPetSkillParam(module),
+            formatSkillIcon(module),
+            config.actionSeq ? 1 : ""
+          ];
+        });
+    }
+
+
+    function buildEffectExportRows() {
+      return [...state.modules.values()]
+        .filter(module => module.type === "effect")
+        .sort(sortModulesByDisplayId)
+        .map(module => {
+          const config = module.config || {};
+          const priority = formatExportPriority(config);
+          return [
+            module.displayId,
+            1,
+            module.customDescription || "",
+            campExportMap[config.targetCamp] ?? "",
+            config.targetCount ?? "",
+            targetTypeExportMap[config.targetType] ?? "",
+            priority,
+            "",
+            "",
+            formatExportPipeList(getLinkedDisplayIds(module, "buff")),
+            "",
+            "",
+            ""
+          ];
+        });
+    }
+
+
+    function buildBuffExportRows() {
+      return [...state.modules.values()]
+        .filter(module => module.type === "buff")
+        .sort(sortModulesByDisplayId)
+        .map(module => [
+          module.displayId,
+          1,
+          module.customDescription || "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]);
+    }
+    function sortModulesByDisplayId(a, b) {
+      const aNumber = Number(a.displayId);
+      const bNumber = Number(b.displayId);
+      if (!Number.isNaN(aNumber) && !Number.isNaN(bNumber)) return aNumber - bNumber;
+      return String(a.displayId || "").localeCompare(String(b.displayId || ""), "zh-Hans-CN", { numeric: true });
+    }
+
+    function formatExportPriority(config) {
+      const priority = [priorityKeyExportMap[config.priorityKey], priorityOrderExportMap[config.priorityOrder]]
+        .map(value => value ?? "")
+        .join("|");
+      return priority === "|" ? "" : priority;
+    }
+    function formatExportEffectType(config) {
+      return [effectTypeExportMap[config.effectType1], effectTypeExportMap[config.effectType2]]
+        .filter(value => value !== undefined)
+        .join("|");
+    }
+
+    function formatCoreSkillModel(module) {
+      const config = module.config || {};
+      const id = String(module.displayId || "");
+      if (!config.actionSeq) return "";
+      if (config.skillType === "使魔") return `Pet_${id.slice(0, 5)}`;
+      if (config.skillType === "法阵") return `Magic_10${id.slice(0, 1)}0${id.slice(1, 4)}`;
+      return "";
+    }
+
+    function formatPetSkillParam(module) {
+      const config = module.config || {};
+      if (config.skillType !== "使魔") return "";
+      const suffix = String(module.displayId || "").slice(-2);
+      if (suffix === "00" || suffix === "01") return "60|10|10";
+      if (suffix === "02" || suffix === "03") return "50|10|10";
+      if (suffix === "04") return "40|10|10";
+      return "";
+    }
+
+    function formatSkillIcon(module) {
+      const config = module.config || {};
+      if (config.skillType !== "使魔") return "";
+      const id = String(module.displayId || "");
+      const suffix = Number(id.slice(-2));
+      if (Number.isNaN(suffix)) return "";
+      const groups = [0, 10, 20];
+      const groupStart = groups.find(start => suffix >= start && suffix <= start + 4);
+      if (groupStart === undefined) return "";
+      return id.slice(0, -2) + String(groupStart).padStart(2, "0");
+    }
+
+    function formatExportRelationList(ids) {
+      return ids.join("|").replace(/[|｜,，]+/g, ":");
+    }
+
+    function formatExportPipeList(ids) {
+      return ids.join("|").replace(/[|｜,，]+/g, "|");
+    }
+
+    function formatExportDate(date) {
+      const pad = value => String(value).padStart(2, "0");
+      return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+    }
+
+    function createXlsxBlob(sheets) {
+      const files = new Map();
+      files.set("[Content_Types].xml", xlsxContentTypes(sheets.length));
+      files.set("_rels/.rels", xlsxRootRels());
+      files.set("docProps/app.xml", xlsxAppProps(sheets));
+      files.set("docProps/core.xml", xlsxCoreProps());
+      files.set("xl/workbook.xml", xlsxWorkbook(sheets));
+      files.set("xl/_rels/workbook.xml.rels", xlsxWorkbookRels(sheets.length));
+      files.set("xl/styles.xml", xlsxStyles());
+      sheets.forEach((sheet, index) => {
+        files.set(`xl/worksheets/sheet${index + 1}.xml`, xlsxWorksheet(sheet.rows));
+      });
+      return new Blob([createZip(files)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    }
+
+    function xlsxContentTypes(sheetCount) {
+      const sheetOverrides = Array.from({ length: sheetCount }, (_, index) => `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheetOverrides}</Types>`;
+    }
+
+    function xlsxRootRels() {
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;
+    }
+
+    function xlsxWorkbook(sheets) {
+      const sheetXml = sheets.map((sheet, index) => `<sheet name="${escapeXml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheetXml}</sheets></workbook>`;
+    }
+
+    function xlsxWorkbookRels(sheetCount) {
+      const sheetRels = Array.from({ length: sheetCount }, (_, index) => `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`).join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheetRels}<Relationship Id="rId${sheetCount + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+    }
+
+    function xlsxStyles() {
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Microsoft YaHei"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs></styleSheet>`;
+    }
+
+    function xlsxAppProps(sheets) {
+      const names = sheets.map(sheet => `<vt:lpstr>${escapeXml(sheet.name)}</vt:lpstr>`).join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>技能管理系统</Application><TitlesOfParts><vt:vector size="${sheets.length}" baseType="lpstr">${names}</vt:vector></TitlesOfParts></Properties>`;
+    }
+
+    function xlsxCoreProps() {
+      const now = new Date().toISOString();
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>技能管理系统</dc:creator><cp:lastModifiedBy>技能管理系统</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`;
+    }
+
+    function xlsxWorksheet(rows) {
+      const rowXml = rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.map((value, columnIndex) => xlsxCell(value, columnIndex, rowIndex)).join("")}</row>`).join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowXml}</sheetData></worksheet>`;
+    }
+
+    function xlsxCell(value, columnIndex, rowIndex) {
+      const ref = `${columnName(columnIndex + 1)}${rowIndex + 1}`;
+      const text = value == null ? "" : String(value);
+      return `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(text)}</t></is></c>`;
+    }
+
+    function columnName(index) {
+      let name = "";
+      while (index > 0) {
+        const remainder = (index - 1) % 26;
+        name = String.fromCharCode(65 + remainder) + name;
+        index = Math.floor((index - 1) / 26);
+      }
+      return name;
+    }
+
+    function escapeXml(value) {
+      return String(value).replace(/[<>&'"]/g, char => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[char]));
+    }
+
+    function createZip(files) {
+      const encoder = new TextEncoder();
+      const parts = [];
+      const central = [];
+      let offset = 0;
+      files.forEach((content, name) => {
+        const nameBytes = encoder.encode(name);
+        const data = encoder.encode(content);
+        const crc = crc32(data);
+        const local = new Uint8Array(30 + nameBytes.length);
+        const localView = new DataView(local.buffer);
+        localView.setUint32(0, 0x04034b50, true);
+        localView.setUint16(4, 20, true);
+        localView.setUint16(6, 0, true);
+        localView.setUint16(8, 0, true);
+        localView.setUint32(14, crc, true);
+        localView.setUint32(18, data.length, true);
+        localView.setUint32(22, data.length, true);
+        localView.setUint16(26, nameBytes.length, true);
+        local.set(nameBytes, 30);
+        parts.push(local, data);
+        const centralHeader = new Uint8Array(46 + nameBytes.length);
+        const centralView = new DataView(centralHeader.buffer);
+        centralView.setUint32(0, 0x02014b50, true);
+        centralView.setUint16(4, 20, true);
+        centralView.setUint16(6, 20, true);
+        centralView.setUint16(8, 0, true);
+        centralView.setUint16(10, 0, true);
+        centralView.setUint32(16, crc, true);
+        centralView.setUint32(20, data.length, true);
+        centralView.setUint32(24, data.length, true);
+        centralView.setUint16(28, nameBytes.length, true);
+        centralView.setUint32(42, offset, true);
+        centralHeader.set(nameBytes, 46);
+        central.push(centralHeader);
+        offset += local.length + data.length;
+      });
+      const centralSize = central.reduce((sum, item) => sum + item.length, 0);
+      const end = new Uint8Array(22);
+      const endView = new DataView(end.buffer);
+      endView.setUint32(0, 0x06054b50, true);
+      endView.setUint16(8, files.size, true);
+      endView.setUint16(10, files.size, true);
+      endView.setUint32(12, centralSize, true);
+      endView.setUint32(16, offset, true);
+      return new Blob(parts.concat(central, end));
+    }
+
+    function crc32(data) {
+      let crc = -1;
+      for (let i = 0; i < data.length; i += 1) {
+        crc = (crc >>> 8) ^ crcTable[(crc ^ data[i]) & 0xff];
+      }
+      return (crc ^ -1) >>> 0;
+    }
+
+    const crcTable = (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i += 1) {
+        let c = i;
+        for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        table[i] = c >>> 0;
+      }
+      return table;
+    })();
+    function clamp(value, min, max) {
+      return Math.min(Math.max(value, min), max);
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.querySelector("#toast");
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
+    }
+
+    const initialSkill = createModule("skill", { displayId: "101" });
+    selectModule(initialSkill.id);
+  </script>
+</body>
+</html>
