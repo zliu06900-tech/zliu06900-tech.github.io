@@ -1079,9 +1079,12 @@
   <main class="app" id="app">
     <aside class="version-widget" aria-label="版本说明">
       <details>
-        <summary>当前版本：v0.24</summary>
+        <summary>当前版本：v0.27</summary>
         <div class="version-menu" role="list">
-          <div class="version-row current" role="listitem"><span>v0.24</span><span>修复引号转义导致的创建方块失效问题。</span></div>
+          <div class="version-row current" role="listitem"><span>v0.27</span><span>同步技能表导出表头到新模板。</span></div>
+          <div class="version-row" role="listitem"><span>v0.26</span><span>调整进入网页时的默认方块与关联结构。</span></div>
+          <div class="version-row" role="listitem"><span>v0.25</span><span>增加撤销、复制粘贴与批量隐藏整理规则。</span></div>
+          <div class="version-row" role="listitem"><span>v0.24</span><span>修复引号转义导致的创建方块失效问题。</span></div>
           <div class="version-row" role="listitem"><span>v0.23</span><span>优化贴边收缩样式，区分长边与宽边胶囊。</span></div>
           <div class="version-row" role="listitem"><span>v0.22</span><span>补全 v0.20 以前的历史版本说明。</span></div>
           <div class="version-row" role="listitem"><span>v0.21</span><span>增加贴边收缩与拖出恢复功能。</span></div>
@@ -1243,13 +1246,114 @@
       selection: null,
       openMenuId: null,
       editorId: null,
+      undoStack: [],
+      clipboard: null,
+      restoring: false,
       suppressCanvasClick: false
     };
 
+    function captureBoardState() {
+      return {
+        counts: { ...state.counts },
+        linkSeq: state.linkSeq,
+        selectedId: state.selectedId,
+        selectedIds: [...state.selectedIds],
+        activeSkillId: state.activeSkillId,
+        openMenuId: state.openMenuId,
+        modules: [...state.modules.values()].map(module => ({
+          id: module.id,
+          type: module.type,
+          displayId: module.displayId,
+          config: JSON.parse(JSON.stringify(module.config || {})),
+          customDescription: module.customDescription || "",
+          manualId: Boolean(module.manualId),
+          parentId: module.parentId || null,
+          width: module.width,
+          height: module.height,
+          x: module.x,
+          y: module.y,
+          locked: Boolean(module.locked),
+          collapsed: Boolean(module.collapsed),
+          collapsedBy: module.collapsedBy || null,
+          collapseEdge: module.collapseEdge || null,
+          expandedGeometry: module.expandedGeometry ? { ...module.expandedGeometry } : null,
+          generatedEffects: [...(module.generatedEffects || [])]
+        })),
+        links: state.links.map(link => ({ ...link }))
+      };
+    }
+
+    function saveHistory(snapshot = captureBoardState()) {
+      if (state.restoring) return;
+      state.undoStack.push(snapshot);
+      if (state.undoStack.length > 60) state.undoStack.shift();
+    }
+
+    function pushSnapshot(snapshot) {
+      saveHistory(snapshot);
+    }
+
+    function undoLastAction() {
+      const snapshot = state.undoStack.pop();
+      if (!snapshot) return showToast("没有可撤销的操作");
+      restoreBoardState(snapshot);
+      showToast("已撤销");
+    }
+
+    function restoreBoardState(snapshot) {
+      state.restoring = true;
+      closeActionMenu();
+      hideEffectPopover();
+      closeEditor();
+      state.modules.forEach(module => module.el.remove());
+      state.modules.clear();
+      state.links = [];
+      state.counts = { ...snapshot.counts };
+      state.linkSeq = snapshot.linkSeq || 0;
+      snapshot.modules.forEach(data => {
+        const module = createModule(data.type, {
+          id: data.id,
+          displayId: data.displayId,
+          manualId: data.manualId,
+          parentId: data.parentId,
+          customDescription: data.customDescription
+        });
+        module.config = JSON.parse(JSON.stringify(data.config || {}));
+        module.width = data.width;
+        module.height = data.height;
+        module.x = data.x;
+        module.y = data.y;
+        module.locked = data.locked;
+        module.collapsed = data.collapsed;
+        module.collapsedBy = data.collapsedBy;
+        module.collapseEdge = data.collapseEdge;
+        module.expandedGeometry = data.expandedGeometry ? { ...data.expandedGeometry } : null;
+        module.generatedEffects = [...(data.generatedEffects || [])];
+        module.el.classList.toggle("collapsed", module.collapsed);
+        module.el.classList.toggle("hidden-by-collapse", Boolean(module.collapsedBy));
+        ["left", "right", "top", "bottom"].forEach(edge => module.el.classList.toggle(`collapsed-edge-${edge}`, module.collapsed && module.collapseEdge === edge));
+        renderModuleId(module);
+        renderDescription(module);
+        applyModuleGeometry(module);
+        updateConfigWarning(module);
+        if (module.locked) setLocked(module, true);
+      });
+      state.links = snapshot.links.map(link => ({ ...link }));
+      state.selectedId = snapshot.selectedId;
+      state.selectedIds = new Set(snapshot.selectedIds.filter(id => state.modules.has(id)));
+      state.activeSkillId = snapshot.activeSkillId;
+      state.openMenuId = snapshot.openMenuId;
+      state.editorId = null;
+      syncSelectedClasses();
+      refreshCollapseVisibility();
+      draw();
+      state.restoring = false;
+    }
     document.querySelectorAll("[data-create]").forEach(button => {
       button.addEventListener("click", event => {
         event.stopPropagation();
         closeActionMenu();
+        saveHistory();
         const module = createModule(button.dataset.create, { manualId: true, startEditing: true });
         selectModule(module.id);
         draw();
@@ -1258,11 +1362,13 @@
 
     organizeButton?.addEventListener("click", event => {
       event.stopPropagation();
+      saveHistory();
       organizeBoard();
     });
 
     resetButton?.addEventListener("click", event => {
       event.stopPropagation();
+      saveHistory();
       resetBoard();
     });
 
@@ -1338,7 +1444,7 @@
           const dropTarget = document.elementFromPoint(event.clientX, event.clientY);
           const targetCard = dropTarget?.closest(".module-card");
           if (targetCard) {
-            tryCreateLink(state.drag.fromId, targetCard.dataset.id);
+            tryCreateBatchLink(state.drag.fromId, targetCard.dataset.id);
           }
         }
         state.drag = null;
@@ -1380,8 +1486,25 @@
 
     document.addEventListener("keydown", event => {
       if (event.target.closest?.('input, select, textarea, [contenteditable="true"]')) return;
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && key === "z") {
+        event.preventDefault();
+        undoLastAction();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && key === "c") {
+        event.preventDefault();
+        copySelectedModules();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && key === "v") {
+        event.preventDefault();
+        pasteCopiedModules();
+        return;
+      }
       if ((event.key === "Delete" || event.key === "Backspace") && state.selectedIds.size) {
         event.preventDefault();
+        saveHistory();
         deleteSelectedModules();
         return;
       }
@@ -1390,6 +1513,7 @@
       if (!parent) return;
       const childType = nextType(parent.type);
       if (!childType) return showToast("BUFF 不再关联创建技能");
+      saveHistory();
       const child = createModule(childType, { parentId: parent.id });
       addLink(parent.id, child.id);
       selectModule(child.id);
@@ -1397,8 +1521,8 @@
     });
 
     function createModule(type, options = {}) {
-      state.counts[type] += 1;
-      const id = `${type}-${state.counts[type]}`;
+      if (!options.id) state.counts[type] += 1;
+      const id = options.id || `${type}-${state.counts[type]}`;
       const displayId = options.displayId || makeDefaultDisplayId(type, options.parentId);
       const card = document.createElement("div");
       card.className = "module-card";
@@ -1508,6 +1632,7 @@
           startX: event.clientX,
           startY: event.clientY,
           modules: moving.map(item => ({ module: item, originX: item.x, originY: item.y })),
+          snapshot: captureBoardState(),
           moved: false,
           collapseCandidate: null,
           collapseTimer: null
@@ -1602,7 +1727,8 @@
             originY: module.y,
             width: module.width,
             height: module.height,
-            modules: resizing.map(item => ({ module: item, originX: item.x, originY: item.y, width: item.width, height: item.height }))
+            modules: resizing.map(item => ({ module: item, originX: item.x, originY: item.y, width: item.width, height: item.height })),
+            snapshot: captureBoardState()
           };
         });
       });
@@ -1632,11 +1758,14 @@
           closeActionMenu();
         }
         if (button.dataset.action === "delete") {
+          saveHistory();
           if (state.selectedIds.has(id) && state.selectedIds.size > 1) deleteSelectedModules();
           else deleteModuleTree(id);
         }
         if (button.dataset.action === "lock") {
-          setLocked(module, true);
+          saveHistory();
+          const targets = state.selectedIds.has(id) && state.selectedIds.size > 1 ? getSelectedModules() : [module];
+          targets.filter(item => !item.locked).forEach(item => setLocked(item, true));
           closeActionMenu();
           showToast("已锁定");
         }
@@ -1654,7 +1783,7 @@
     function organizeModulesByType(type) {
       const space = spaces[type];
       const modules = [...state.modules.values()]
-        .filter(module => module.type === type)
+        .filter(module => module.type === type && !isHiddenByCollapse(module))
         .sort((a, b) => idTailRank(a.displayId) - idTailRank(b.displayId) || Number(a.displayId) - Number(b.displayId) || String(a.displayId).localeCompare(String(b.displayId), "zh-Hans-CN", { numeric: true }));
       if (!modules.length) return;
       const maxColumns = 4;
@@ -1710,8 +1839,9 @@
       state.move.modules.forEach(item => {
         const module = item.module;
         const space = spaces[module.type];
-        module.x = clamp(item.originX + dx, 0, Math.max(0, space.clientWidth - module.width));
-        module.y = clamp(item.originY + dy, 0, Math.max(0, space.clientHeight - module.height));
+        const size = getModuleRenderSize(module);
+        module.x = clamp(item.originX + dx, 0, Math.max(0, space.clientWidth - size.width));
+        module.y = clamp(item.originY + dy, 0, Math.max(0, space.clientHeight - size.height));
         applyModuleGeometry(module);
       });
       updateMoveCollapseCandidate();
@@ -1746,8 +1876,13 @@
       state.move.collapseTimer = setTimeout(() => {
         const current = state.modules.get(state.move?.id);
         if (!current || current.collapsed || getNearPanelEdge(current) !== edge) return;
-        collapseModule(current, edge);
-        state.move.modules = [{ module: current, originX: current.x, originY: current.y }];
+        if (state.move.snapshot) {
+          pushSnapshot(state.move.snapshot);
+          state.move.snapshot = null;
+        }
+        const collapsing = state.move.modules.map(item => item.module).filter(item => !item.locked && !item.collapsed && !isHiddenByCollapse(item));
+        collapsing.forEach(item => collapseModule(item, getNearPanelEdge(item) || edge));
+        state.move.modules = collapsing.map(item => ({ module: item, originX: item.x, originY: item.y }));
         state.move.startX = current.el.getBoundingClientRect().left + 8;
         state.move.startY = current.el.getBoundingClientRect().top + 8;
         draw();
@@ -1786,10 +1921,7 @@
       module.x = clamp(module.x, 0, Math.max(0, space.clientWidth - size.width));
       module.y = clamp(module.y, 0, Math.max(0, space.clientHeight - size.height));
       module.el.classList.add("collapsed", `collapsed-edge-${edge}`);
-      collectCollapseChildren(module.id).forEach(child => {
-        child.collapsedBy = module.id;
-        child.el.classList.add("hidden-by-collapse");
-      });
+      refreshCollapseVisibility();
       applyModuleGeometry(module);
       hideEffectPopover();
       closeEditor();
@@ -1806,30 +1938,49 @@
       module.x = geometry.x;
       module.y = geometry.y;
       module.el.classList.remove("collapsed", "collapsed-edge-left", "collapsed-edge-right", "collapsed-edge-top", "collapsed-edge-bottom");
-      state.modules.forEach(item => {
-        if (item.collapsedBy === module.id) {
-          item.collapsedBy = null;
-          item.el.classList.remove("hidden-by-collapse");
-        }
-      });
+      refreshCollapseVisibility();
       constrainModule(module);
+      types.forEach(type => organizeModulesByType(type));
       draw();
     }
 
     function collectCollapseChildren(rootId) {
       const result = [];
       const visited = new Set([rootId]);
-      const visit = id => state.links.forEach(link => {
-        const nextId = link.fromId === id ? link.toId : link.toId === id ? link.fromId : null;
-        if (!nextId || visited.has(nextId)) return;
-        const child = state.modules.get(nextId);
-        if (!child) return;
-        visited.add(nextId);
-        result.push(child);
-        visit(nextId);
-      });
+      const visit = id => state.links
+        .filter(link => link.fromId === id)
+        .forEach(link => {
+          if (visited.has(link.toId)) return;
+          const child = state.modules.get(link.toId);
+          if (!child) return;
+          visited.add(link.toId);
+          result.push(child);
+          visit(link.toId);
+        });
       visit(rootId);
       return result;
+    }
+
+    function hasVisibleParentOutsideCollapse(childId, collapsedRootId) {
+      return state.links.some(link => {
+        if (link.toId !== childId || link.fromId === collapsedRootId) return false;
+        const parent = state.modules.get(link.fromId);
+        return parent && !parent.collapsed && !isHiddenByCollapse(parent);
+      });
+    }
+
+    function refreshCollapseVisibility() {
+      state.modules.forEach(module => {
+        module.collapsedBy = null;
+        module.el.classList.remove("hidden-by-collapse");
+      });
+      [...state.modules.values()].filter(module => module.collapsed).forEach(parent => {
+        collectCollapseChildren(parent.id).forEach(child => {
+          if (child.collapsed || hasVisibleParentOutsideCollapse(child.id, parent.id)) return;
+          child.collapsedBy = parent.id;
+          child.el.classList.add("hidden-by-collapse");
+        });
+      });
     }
 
     function isHiddenByCollapse(module) {
@@ -2090,6 +2241,31 @@
       return nextType(fromType) === toType;
     }
 
+
+    function tryCreateBatchLink(fromId, toId) {
+      const from = state.modules.get(fromId);
+      const to = state.modules.get(toId);
+      if (!from || !to) return;
+      const selectedSources = state.selectedIds.has(fromId)
+        ? getSelectedModules().filter(module => module.type === from.type && !module.locked && canConnect(module.type, to.type))
+        : [from];
+      if (selectedSources.length <= 1) return tryCreateLink(fromId, toId);
+      saveHistory();
+      let changed = 0;
+      selectedSources.forEach(source => {
+        if (source.id === toId) return;
+        const existing = findLink(source.id, toId);
+        if (existing) {
+          removeLink(existing);
+          changed += 1;
+        } else if (canConnect(source.type, to.type)) {
+          addLink(source.id, toId);
+          changed += 1;
+        }
+      });
+      if (changed) showToast(`已批量更新 ${changed} 条关联`);
+      draw();
+    }
     function tryCreateLink(fromId, toId) {
       if (fromId === toId) return showToast("不能关联自身方块");
       const from = state.modules.get(fromId);
@@ -2178,6 +2354,82 @@
       return visit(ancestorId);
     }
 
+
+    function copySelectedModules() {
+      const originals = collectClipboardOriginals([...state.selectedIds]);
+      if (!originals.length) return showToast("请先选中要复制的方块");
+      const rootIds = originals
+        .filter(module => !originals.some(other => other.id !== module.id && isDescendantOf(module.id, other.id)))
+        .map(module => module.id);
+      state.clipboard = {
+        rootIds,
+        modules: originals.map(module => module.id)
+      };
+      showToast(`已复制 ${originals.length} 个方块`);
+    }
+
+    function collectClipboardOriginals(ids) {
+      const result = [];
+      const seen = new Set();
+      ids.forEach(id => {
+        collectCloneOriginals(id).forEach(module => {
+          if (!seen.has(module.id)) {
+            seen.add(module.id);
+            result.push(module);
+          }
+        });
+      });
+      return result.sort((a, b) => sortModulesByDisplayId(a, b));
+    }
+
+    function pasteCopiedModules() {
+      if (!state.clipboard?.modules?.length) return showToast("没有可粘贴的方块");
+      const originals = state.clipboard.modules.map(id => state.modules.get(id)).filter(Boolean);
+      if (!originals.length) return showToast("复制来源已不存在");
+      saveHistory();
+      const map = cloneModuleSet(originals, 1, { offsetX: 42, offsetY: 42 });
+      applyCloneLevels(originals, [map]);
+      const pastedIds = [...map.values()].map(module => module.id);
+      selectModules(pastedIds);
+      refreshOpenEditor();
+      draw();
+      showToast(`已粘贴 ${pastedIds.length} 个方块`);
+    }
+
+    function cloneModuleSet(originals, cloneIndex, options = {}) {
+      const map = new Map();
+      originals.forEach(original => {
+        const parentId = getPrimaryParentId(original.id, originals);
+        const parentClone = parentId ? map.get(parentId) : null;
+        const parentOriginal = parentId ? state.modules.get(parentId) : null;
+        const nextId = ensureUniqueDisplayId(original.type, parentClone && parentOriginal
+          ? deriveCloneChildId(original, parentOriginal, parentClone, cloneIndex)
+          : incrementNumericId(original.displayId, cloneIndex));
+        const clone = createModule(original.type, {
+          displayId: nextId,
+          manualId: true,
+          parentId: parentClone?.id || null,
+          customDescription: original.customDescription
+        });
+        clone.config = cloneConfigForClone(original, nextId);
+        clone.width = original.width;
+        clone.height = original.height;
+        clone.x = original.x + (options.offsetX ?? 34) * cloneIndex;
+        clone.y = original.y + (options.offsetY ?? 34) * cloneIndex;
+        clone.locked = original.locked;
+        clone.generatedEffects = [];
+        applyModuleGeometry(clone);
+        renderModuleId(clone);
+        renderDescription(clone);
+        updateConfigWarning(clone);
+        if (clone.locked) setLocked(clone, true);
+        map.set(original.id, clone);
+      });
+      state.links
+        .filter(link => map.has(link.fromId) && map.has(link.toId))
+        .forEach(link => addLink(map.get(link.fromId).id, map.get(link.toId).id));
+      return map;
+    }
     function applyCloneBranch(module) {
       const rawCount = window.prompt("请填写新增分身数量：", "1");
       if (rawCount === null) return;
@@ -2307,6 +2559,31 @@
       return [...result].reverse();
     }
 
+
+    function setupDefaultBoard() {
+      const skill = createModule("skill", { displayId: "101" });
+      const effectA = createModule("effect", { displayId: "10101", parentId: skill.id });
+      const effectB = createModule("effect", { displayId: "10102", parentId: skill.id });
+      const buffA = createModule("buff", { displayId: "1010101", parentId: effectA.id });
+      const buffB = createModule("buff", { displayId: "1010201", parentId: effectB.id });
+      skill.x = 8;
+      skill.y = 32;
+      effectA.x = 8;
+      effectA.y = 32;
+      effectB.x = 8;
+      effectB.y = 184;
+      buffA.x = 8;
+      buffA.y = 32;
+      buffB.x = 8;
+      buffB.y = 184;
+      [skill, effectA, effectB, buffA, buffB].forEach(module => applyModuleGeometry(module));
+      addLink(skill.id, effectA.id);
+      addLink(skill.id, effectB.id);
+      addLink(effectA.id, buffA.id);
+      addLink(effectB.id, buffB.id);
+      selectModule(skill.id);
+      draw();
+    }
     function resetBoard() {
       closeActionMenu();
       hideEffectPopover();
@@ -2383,10 +2660,18 @@
       if (state.selection?.active) drawSelectionRect();
     }
 
+
+    function shouldDrawLink(link) {
+      const from = state.modules.get(link.fromId);
+      const to = state.modules.get(link.toId);
+      if (!from || !to || isHiddenByCollapse(from) || isHiddenByCollapse(to)) return false;
+      if (from.collapsed || to.collapsed) return false;
+      return true;
+    }
     function drawLink(link, route = {}) {
       const from = state.modules.get(link.fromId);
       const to = state.modules.get(link.toId);
-      if (!from || !to || isHiddenByCollapse(from) || isHiddenByCollapse(to) || from.collapsed || to.collapsed) return;
+      if (!shouldDrawLink(link)) return;
       const fromPoint = anchorFor(from.el, to.el);
       const toPoint = anchorFor(to.el, from.el);
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -2403,7 +2688,7 @@
       state.links.forEach(link => {
         const from = state.modules.get(link.fromId);
         const to = state.modules.get(link.toId);
-        if (!from || !to || isHiddenByCollapse(from) || isHiddenByCollapse(to) || from.collapsed || to.collapsed) return;
+        if (!shouldDrawLink(link)) return;
         if (!bySource.has(link.fromId)) bySource.set(link.fromId, []);
         bySource.get(link.fromId).push(link);
       });
@@ -2869,8 +3154,8 @@
       const key = field.dataset.configKey;
       let value = field.value;
       if (field.inputMode === "numeric" || ["targetCount", "duration", "maxStack", "buffDescId", "initialCooldown", "cooldown", "actionSeq"].includes(key)) {
-        value = value.replace(/\D/g, "");
-        if (key === "targetCount") value = String(clamp(Number(value || 0), 0, 6));
+        value = value.replace(/[^\d-]/g, "").replace(/(?!^)-/g, "");
+        if (key === "targetCount") value = value === "-" ? value : String(clamp(Number(value || 0), -1, 6));
         field.value = value;
       }
       if (key === "customDescription") {
@@ -2921,11 +3206,17 @@
 
     function addRelatedModule(module, childType) {
       if (!module || module.locked || nextType(module.type) !== childType) return;
-      const child = createModule(childType, { parentId: module.id });
-      addLink(module.id, child.id);
-      module.generatedEffects = state.links.filter(link => link.fromId === module.id).map(link => link.toId);
+      saveHistory();
+      const parents = state.selectedIds.has(module.id) && state.selectedIds.size > 1
+        ? getSelectedModules().filter(item => !item.locked && nextType(item.type) === childType)
+        : [module];
+      parents.forEach(parent => {
+        const child = createModule(childType, { parentId: parent.id });
+        addLink(parent.id, child.id);
+        parent.generatedEffects = state.links.filter(link => link.fromId === parent.id).map(link => link.toId);
+        updateConfigWarning(child);
+      });
       refreshOpenEditorRelationOnly();
-      updateConfigWarning(child);
       draw();
     }
 
@@ -2992,7 +3283,7 @@
       draw();
     }
 
-    const skillExportHeaders = ["ID", "是否启用", "策划用描述", "技能名称", "技能描述", "效果类型", "技能类型", "目标阵营", "目标数量", "目标类型", "目标优先级（废弃）", "目标优先级-新", "目标包含潜行英雄或者忽略嘲讽强制选择目标", "初始冷却时间", "冷却时间", "技能效果", "特殊效果参数", "动作序号", "buff描述", "核心技能模型", "宠物技能参数", "技能图标", "必放"];
+    const skillExportHeaders = ["ID", "是否启用", "策划用描述", "技能名称", "技能描述", "多语言id", "技能类型", "目标阵营", "目标数量", "目标类型", "目标优先级（废弃）", "目标优先级-新", "目标包含潜行英雄或者忽略嘲讽强制选择目标", "初始冷却时间", "冷却时间", "技能效果", "属性加成", "特殊效果参数", "动作序号", "效果类型", " 技能显示用例", "buff描述", "核心技能概率", "核心技能模型", "宠物技能参数", "额外战力", "技能图标", "必放", "技能强化项"];
     const effectExportHeaders = ["ID", "是否启用", "策划用描述", "目标阵营", "目标数量", "目标类型", "目标优先级", "目标优先级（新）", "目标包含潜行", "buff列表", "生效条件", "生效概率", "子效果"];
     const buffExportHeaders = ["ID", "是否启用", "策划用描述", "buff描述id", "buff描述", "buff标签", "buff开始效果", "buff参数", "持续buff参数", "触发效果", "持续回合数", "最大叠加数量", "开始效果生效条件", "开始效果生效概率", "触发条件", "触发生效条件"];
     const skillTypeExportMap = { "普通": 1, "普攻": 1, "主动": 2, "被动": 3, "法阵": 4, "使魔": 5, "艳姿": 11 };
@@ -3048,7 +3339,7 @@
             module.customDescription || "",
             config.skillName || "",
             "",
-            formatExportEffectType(config),
+            "",
             skillTypeExportMap[config.skillType] ?? "",
             campExportMap[config.targetCamp] ?? "",
             config.targetCount ?? "",
@@ -3060,12 +3351,18 @@
             config.cooldown ?? "",
             formatExportRelationList(getLinkedDisplayIds(module, "effect")),
             "",
+            "",
             config.actionSeq ?? "",
+            formatExportEffectType(config),
+            "",
+            "",
             "",
             formatCoreSkillModel(module),
             formatPetSkillParam(module),
+            "",
             formatSkillIcon(module),
-            config.actionSeq ? 1 : ""
+            config.actionSeq ? 1 : "",
+            ""
           ];
         });
     }
@@ -3333,9 +3630,7 @@
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
     }
-
-    const initialSkill = createModule("skill", { displayId: "101" });
-    selectModule(initialSkill.id);
-  </script>
+    setupDefaultBoard();
+</script>
 </body>
 </html>
